@@ -2494,34 +2494,6 @@ def test_delay_scalar_applied():
 
 
 def test_open_with_custom_mapping():
-    parse_error = "error parsing trace header mappings"
-    with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-unparsable.sgy')
-
-    with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-root.sgy')
-
-    with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-attribute.sgy')
-
-    with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-value.sgy')
-
-    with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-value-size.sgy')
-
-    with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-value-size-scale6.sgy')
-
-    with pytest.raises(RuntimeError, match=r"unable to gather basic metadata*"):
-        segyio.open(testdata / 'mapping-empty.sgy')
-
-    with pytest.raises(ValueError, match=r"offset 239, size 4\) out of range"):
-        segyio.open(testdata / 'mapping-default.sgy', iline=239)
-
-    with pytest.raises(ValueError, match=r"offset 240, size 4\) out of range"):
-        segyio.open(testdata / 'mapping-default.sgy', xline=240)
-
     ilines = list(range(1, 4))
     xlines = list(range(20, 22))
     offsets = list(range(1, 2))
@@ -2546,9 +2518,6 @@ def test_open_with_custom_mapping():
         assert list(f.xlines) == xlines
         assert list(f.offsets) == offsets
 
-    with pytest.raises(ValueError, match=r"invalid field datatype*"):
-        segyio.open(testdata / 'mapping-unsupported-type.sgy')
-
     with segyio.open(testdata / 'mapping-mixed-order.sgy') as f:
         assert f.tracefield.names() == ["SEG00000", "SEG00001", "PRIVATE1", "PRIVATE2"]
 
@@ -2557,6 +2526,47 @@ def test_open_with_custom_mapping():
 
     with segyio.open(testdata / 'mapping-encoding-ext1.sgy') as f:
         assert f.tracefield.names() == ["SEG00000", "SEG00001"]
+
+
+def test_open_with_custom_mapping_illegal_xml_layout():
+    """Files where expected xml structure is broken"""
+    parse_error = "error parsing trace header mappings"
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-unparsable.sgy')
+
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-root.sgy')
+
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-attribute.sgy')
+
+
+def test_open_with_custom_mapping_illegal_byte_values():
+    """Files or setups where byte value is out of bounds"""
+    parse_error = "error parsing trace header mappings"
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-value.sgy')
+
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-value-size.sgy')
+
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-value-size-scale6.sgy')
+
+    with pytest.raises(ValueError, match=r"offset 239, size 4\) out of range"):
+        segyio.open(testdata / 'mapping-default.sgy', iline=239)
+
+    with pytest.raises(ValueError, match=r"offset 240, size 4\) out of range"):
+        segyio.open(testdata / 'mapping-default.sgy', xline=240)
+
+
+def test_open_with_custom_mapping_unsupported():
+    """Files which are somewhat valid, but make no sense for segyio"""
+    with pytest.raises(RuntimeError, match=r"unable to gather basic metadata*"):
+        segyio.open(testdata / 'mapping-empty.sgy')
+
+    with pytest.raises(ValueError, match=r"invalid field datatype*"):
+        segyio.open(testdata / 'mapping-unsupported-type.sgy')
 
     with pytest.raises(KeyError, match=r"traceheader mapping for .* not found"):
         segyio.open(testdata / 'mapping-encoding-private.sgy')
