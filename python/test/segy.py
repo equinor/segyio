@@ -2541,17 +2541,30 @@ def test_open_with_custom_mapping_illegal_xml_layout():
         segyio.open(testdata / 'mapping-invalid-attribute.sgy')
 
 
-def test_open_with_custom_mapping_illegal_byte_values():
+def test_open_with_custom_mapping_illegal_values():
+    """Files where entries have illegal values"""
+    parse_error = "error parsing trace header mappings"
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-type-value.sgy')
+
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-byte-value.sgy')
+
+    with pytest.raises(ValueError, match=parse_error):
+        segyio.open(testdata / 'mapping-invalid-byte-value-negative.sgy')
+
+
+def test_open_with_custom_mapping_byte_value_out_of_bounds():
     """Files or setups where byte value is out of bounds"""
     parse_error = "error parsing trace header mappings"
     with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-value.sgy')
+        segyio.open(testdata / 'mapping-byte-overflow.sgy')
 
     with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-value-size.sgy')
+        segyio.open(testdata / 'mapping-byte-size-overflow.sgy')
 
     with pytest.raises(ValueError, match=parse_error):
-        segyio.open(testdata / 'mapping-invalid-value-size-scale6.sgy')
+        segyio.open(testdata / 'mapping-byte-size-scale6-overflow.sgy')
 
     with pytest.raises(ValueError, match=r"offset 239, size 4\) out of range"):
         segyio.open(testdata / 'mapping-default.sgy', iline=239)
