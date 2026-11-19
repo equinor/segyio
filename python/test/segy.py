@@ -2530,24 +2530,26 @@ def test_open_with_custom_mapping():
 
 def test_open_with_custom_mapping_illegal_xml_layout():
     """Files where expected xml structure is broken"""
-    parse_error = "error parsing trace header mappings"
+    parse_error = "Invalid trace header layout XML"
+    entry_error = "Can't create trace header layout entry"
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-unparsable.sgy')
 
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-invalid-root.sgy')
 
-    with pytest.raises(ValueError, match=parse_error):
+    with pytest.raises(ValueError, match=entry_error):
         segyio.open(testdata / 'mapping-invalid-attribute.sgy')
 
 
 def test_open_with_custom_mapping_illegal_values():
     """Files where entries have illegal values"""
     parse_error = "error parsing trace header mappings"
+    entry_error = "Can't create trace header layout entry"
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-invalid-type-value.sgy')
 
-    with pytest.raises(ValueError, match=parse_error):
+    with pytest.raises(ValueError, match=entry_error):
         segyio.open(testdata / 'mapping-invalid-byte-value.sgy')
 
     with pytest.raises(ValueError, match=parse_error):

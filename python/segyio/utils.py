@@ -168,7 +168,7 @@ def parse_trace_headers_layout(xml):
         xml = xml.strip()
         root = ET.fromstring(xml)
     except ET.ParseError as e:
-        raise ValueError("Invalid XML: {}".format(e))
+        raise ValueError(f"Invalid trace header layout XML: {e}")
 
     if root.tag != 'segy-layout':
         msg = "Root must be 'segy-layout', found '{}'"
@@ -186,14 +186,17 @@ def parse_trace_headers_layout(xml):
             name = header.get('name')
             if not name:
                 raise ValueError("Extension header is missing name attribute")
-        entries = [
-            TraceHeaderLayoutEntry(
-                child.get('name'),
-                child.get('byte'),
-                child.get('type'),
-                child.get('if-non-zero', '0')
-            ) for child in header if child.tag == 'entry'
-        ]
-        layout[name] = entries
+        try:
+            entries = [
+                TraceHeaderLayoutEntry(
+                    child.get('name'),
+                    child.get('byte'),
+                    child.get('type'),
+                    child.get('if-non-zero', '0')
+                ) for child in header if child.tag == 'entry'
+            ]
+            layout[name] = entries
+        except Exception as e:
+            raise ValueError(f"Can't create trace header layout entry: {e}") from e
 
     return layout

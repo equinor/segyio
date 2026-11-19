@@ -2733,10 +2733,9 @@ int set_traceheader_mappings(
 ) {
     int err = initialize_traceheader_mappings( self, layout_stanza_data );
     if( err != SEGY_OK ) {
-        if( PyErr_Occurred() ) {
-            PyErr_Clear();
+        if( !PyErr_Occurred() ) {
+            ValueError( "error parsing trace header mappings" );
         }
-        ValueError( "error parsing trace header mappings" );
         return err;
     }
 
@@ -3049,27 +3048,23 @@ extern "C" int segy_parse_layout_xml(
 
     PyObject* module = PyImport_ImportModule( "segyio.utils" );
     if( !module ) {
-        PyErr_Print();
         return SEGY_NOTFOUND;
     }
 
     PyObject* parse_func = PyObject_GetAttrString( module, "parse_trace_headers_layout" );
     if( !parse_func || !PyCallable_Check( parse_func ) ) {
-        PyErr_Print();
         Py_DECREF( module );
         return SEGY_NOTFOUND;
     }
 
     PyObject* py_xml = PyUnicode_FromStringAndSize( xml, xml_size );
     if( !py_xml ) {
-        PyErr_Print();
         Py_DECREF( parse_func );
         Py_DECREF( module );
         return SEGY_INVALID_ARGS;
     }
     PyObject* args = PyTuple_Pack( 1, py_xml );
     if( !args ) {
-        PyErr_Print();
         Py_DECREF( py_xml );
         Py_DECREF( parse_func );
         Py_DECREF( module );
@@ -3084,9 +3079,6 @@ extern "C" int segy_parse_layout_xml(
     Py_DECREF( module );
 
     if( !headers || !PyDict_Check( headers ) ) {
-        if( PyErr_Occurred() ) {
-            PyErr_Print();
-        }
         Py_XDECREF( headers );
         return SEGY_INVALID_ARGS;
     }
@@ -3106,7 +3098,7 @@ extern "C" int segy_parse_layout_xml(
             delete[] *mappings;
         }
         if( PyErr_Occurred() ) {
-            PyErr_Print();
+            return err;
         }
         return err;
     }
