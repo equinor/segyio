@@ -2575,6 +2575,27 @@ def test_open_with_custom_mapping_byte_value_out_of_bounds():
         segyio.open(testdata / 'mapping-default.sgy', xline=240)
 
 
+def test_open_with_custom_mapping_duplicated_entry_name():
+    """From specification, duplicated names are not forbidden: 'if a name
+    appears in more than one entry definition in a layout, the last entry will
+    supersede the earlier definitions'."""
+    with segyio.open(testdata / "mapping-duplicated-entry-name.sgy") as f:
+        byte13_entry_index = 3
+        assert f.tracefield[0][byte13_entry_index].offset() == 13
+        assert f.tracefield[0][byte13_entry_index].name() == "duplicated"
+        assert f.traceheader[0][0][13] == 1
+        assert f.traceheader[1][0][13] == 3
+
+        byte17_entry_index = 4
+        assert f.tracefield[0][byte17_entry_index].offset() == 17
+        assert f.tracefield[0][byte17_entry_index].name() == "duplicated"
+        assert f.traceheader[0][0][17] == 2
+        assert f.traceheader[1][0][17] == 4
+
+        assert f.tracefield[0].duplicated[0] == [2]
+        assert f.tracefield[0].duplicated[1] == [4]
+
+
 def test_open_with_custom_mapping_unsupported():
     """Files which are somewhat valid, but make no sense for segyio"""
     with pytest.raises(RuntimeError, match=r"unable to gather basic metadata*"):
