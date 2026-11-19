@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -529,6 +530,11 @@ int set_traceheader_mappings(
     PyObject* py_xline
 );
 
+/** Reorders traceheader_mappings to match the order of trace headers in the file. */
+int reorder_traceheader_mappings(
+    segyfd* self
+);
+
 /** Extracts xml into layout_stanza_data vector from the stanza with name
  * "seg:layout", regardless of how many extended headers it takes. Returns
  * SEGY_OK both when data was successfully extracted or not found. */
@@ -729,26 +735,8 @@ PyObject* segyopen( segyfd* self, PyObject* args, PyObject* kwargs ) {
     self->traceheader_count = ds->metadata.traceheader_count;
     self->tracecount = ds->metadata.tracecount;
 
-
-    std::vector<std::array<char, 8>> traceheader_names(self->traceheader_count);
-    err = segy_traceheader_names(ds, reinterpret_cast<char(*)[8]>(traceheader_names.data()));
-    if( err ) return Error( err );
-
-    std::vector<segy_header_mapping> ordered_mappings;
-    for (const auto& header_name : traceheader_names) {
-        bool found = false;
-        for (const auto& mapping : self->traceheader_mappings) {
-            if (std::strncmp(mapping.name, header_name.data(), 8) == 0) {
-                ordered_mappings.push_back(mapping);
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            return KeyError("traceheader mapping for '%8.8s' not found", header_name.data());
-        }
-    }
-    self->traceheader_mappings = std::move(ordered_mappings);
+    err = reorder_traceheader_mappings(self);
+    if( err ) return NULL;
 
     Py_INCREF( self );
     return (PyObject*)self;
@@ -2765,6 +2753,49 @@ int set_traceheader_mappings(
         );
     }
 
+    return SEGY_OK;
+}
+
+int reorder_traceheader_mappings(segyfd* self) {
+    std::vector<std::array<char, 8>> traceheader_names(self->traceheader_count);
+    int err = segy_traceheader_names(
+        self->ds, reinterpret_cast<char(*)[8]>(traceheader_names.data())
+    );
+    if( err != SEGY_OK ) {
+        Error( err );
+        return err;
+    }
+
+    std::set<std::string> seen_mappings;
+    for( const auto& name : traceheader_names ) {
+        std::string name_str( name.data(), 8 );
+        if( seen_mappings.count( name_str ) ) {
+            std::string error_msg = "duplicate trace header name in file: " + name_str;
+            ValueError( error_msg.c_str() );
+            return SEGY_INVALID_ARGS;
+        }
+        seen_mappings.insert( name_str );
+    }
+
+    // as internally in mappings we operate on c-strings, we must assure the
+    // same mapping is not copied twice, or same strings would be owned by
+    // multiple entities, which could lead to double-free errors.
+    std::vector<segy_header_mapping> ordered_mappings;
+    for (const auto& header_name : traceheader_names) {
+        bool found = false;
+        for (const auto& mapping : self->traceheader_mappings) {
+            if (std::strncmp(mapping.name, header_name.data(), 8) == 0) {
+                ordered_mappings.push_back(mapping);
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            KeyError("traceheader mapping for '%8.8s' not found", header_name.data());
+            return SEGY_INVALID_ARGS;
+        }
+    }
+    self->traceheader_mappings = std::move(ordered_mappings);
     return SEGY_OK;
 }
 

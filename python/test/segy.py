@@ -12,6 +12,7 @@ from types import GeneratorType
 import itertools
 import filecmp
 import shutil
+import gc
 import os
 import numpy as np
 import numpy.testing as npt
@@ -2594,6 +2595,14 @@ def test_open_with_custom_mapping_duplicated_entry_name():
 
         assert f.tracefield[0].duplicated[0] == [2]
         assert f.tracefield[0].duplicated[1] == [4]
+
+
+def test_open_with_custom_mapping_duplicated_traceheader_names():
+    duplicate_error = "duplicate trace header name in file: {}"
+    with pytest.raises(ValueError, match=duplicate_error.format("SEG00000")):
+        segyio.open(testdata / "mapping-duplicated-header-name.sgy")
+    # assure memory is not double-freed
+    gc.collect()
 
 
 def test_open_with_custom_mapping_unsupported():
