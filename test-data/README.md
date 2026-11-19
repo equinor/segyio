@@ -114,6 +114,9 @@ Files are created manually.
 | mapping-empty.sgy                        | Root does not have minimal number of required fields.         |
 | mapping-encoding-ext1.sgy                | SEG00001 name encoding does not match text header encoding.   |
 | mapping-encoding-private.sgy             | Proprietary header name encoding != text header encoding.     |
+| mapping-intersecting-duplicate-byte.sgy  | Two different entries have the same byte offset name.         |
+| mapping-intersecting-entries.sgy         | Entities occupy the same space.                               |
+| mapping-intersecting-scale6.sgy          | Entry starts where scale 6 exponent already lies.             |
 | mapping-invalid-attribute.sgy            | Last entry does not have 'byte' attribute.                    |
 | mapping-invalid-byte-value.sgy           | 'byte' has an unexpected string value.                        |
 | mapping-invalid-byte-value-negative.sgy  | 'byte' has an unexpected negative value.                      |

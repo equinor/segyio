@@ -2894,10 +2894,50 @@ int set_mapping_name_to_offset(
     return SEGY_OK;
 }
 
+/**
+ * Verify (if only_check is true) or store information about already seen
+ * offsets (0-based) in the trace header. Could be deduced from the
+ * segy_header_mapping, but explicit array is simpler.
+ */
+int _mark_offset_occupied(
+    bool* occupied,
+    int offset,
+    int field_size,
+    bool only_check = false
+) {
+    if( offset < 0 || offset + field_size > SEGY_TRACE_HEADER_SIZE ) {
+        PyErr_Format(
+            PyExc_ValueError,
+            "xml layout: bytes [%d, %d] are out of [1, 240] bounds",
+            offset + 1, offset + field_size
+        );
+        return SEGY_INVALID_ARGS;
+    }
+
+    for( int j = offset; j < offset + field_size; ++j ) {
+        if( only_check ) {
+            if( occupied[j] ) return SEGY_INVALID_ARGS;
+        } else {
+            if( occupied[j] ) {
+                PyErr_Format(
+                    PyExc_ValueError,
+                    "xml layout: entry at byte %d overlaps with another entry",
+                    offset + 1
+                );
+
+                return SEGY_INVALID_ARGS;
+            }
+            occupied[j] = true;
+        }
+    }
+    return SEGY_OK;
+}
+
 int set_mapping_offset_to_entry_defintion(
     segy_header_mapping* mapping,
+    bool* occupied,
     std::string spec_entry_name,
-    int byte,
+    int offset,
     std::string spec_entry_type,
     bool requires_nonzero_value
 ) {
@@ -2913,9 +2953,7 @@ int set_mapping_offset_to_entry_defintion(
     }
     if( entry_type == SEGY_ENTRY_TYPE_UNDEFINED ) return SEGY_INVALID_ARGS;
 
-    int field_size = segy_formatsize( segy_entry_type_to_datatype( entry_type ));
-    if (byte - 1 + field_size > SEGY_TRACE_HEADER_SIZE) return SEGY_INVALID_ARGS;
-
+    int err;
     if( entry_type == SEGY_ENTRY_TYPE_SCALE6_MANT ) {
         int mant_field_size = segy_formatsize(
             segy_entry_type_to_datatype( SEGY_ENTRY_TYPE_SCALE6_MANT )
@@ -2925,15 +2963,13 @@ int set_mapping_offset_to_entry_defintion(
         );
         if( mant_field_size <= 0 || exp_field_size <= 0 ) return SEGY_INVALID_ARGS;
 
-        const int byte_mant = byte;
-        const int byte_exp = byte + mant_field_size;
+        const int offset_mant = offset;
+        const int offset_exp = offset + mant_field_size;
 
-        if( byte_mant < 1 || byte_mant - 1 + mant_field_size > SEGY_TRACE_HEADER_SIZE ) {
-            return SEGY_INVALID_ARGS;
-        }
-        if( byte_exp < 1 || byte_exp - 1 + exp_field_size > SEGY_TRACE_HEADER_SIZE ) {
-            return SEGY_INVALID_ARGS;
-        }
+        err = _mark_offset_occupied( occupied, offset_mant, mant_field_size );
+        if( err != SEGY_OK ) return err;
+        err = _mark_offset_occupied( occupied, offset_exp, exp_field_size );
+        if( err != SEGY_OK ) return err;
 
         std::string mant_name = spec_entry_name + "_mant";
         std::unique_ptr<char[]> mant_name_ptr( new char[mant_name.size() + 1] );
@@ -2956,21 +2992,27 @@ int set_mapping_offset_to_entry_defintion(
             exp_name_ptr.release()
         };
 
-        mapping->offset_to_entry_definition[byte_mant - 1] = def_mant;
-        mapping->offset_to_entry_definition[byte_exp - 1] = def_exp;
+        mapping->offset_to_entry_definition[offset_mant] = def_mant;
+        mapping->offset_to_entry_definition[offset_exp] = def_exp;
+
         return SEGY_OK;
     }
+
+    int field_size = segy_formatsize( segy_entry_type_to_datatype( entry_type ));
+    err = _mark_offset_occupied( occupied, offset, field_size );
+    if( err != SEGY_OK ) return err;
 
     segy_entry_definition def = {
         entry_type,
         requires_nonzero_value,
         spec_entry_name_ptr.release()
     };
-    mapping->offset_to_entry_definition[byte - 1] = def;
+    mapping->offset_to_entry_definition[offset] = def;
     return SEGY_OK;
 }
 
 int parse_py_TraceHeaderLayoutEntry_list( PyObject* entries, segy_header_mapping* mapping ) {
+    bool occupied[SEGY_TRACE_HEADER_SIZE] = {false};
     Py_ssize_t entries_length = PyList_Size( entries );
     for( Py_ssize_t i = 0; i < entries_length; ++i ) {
         PyObject* entry = PyList_GetItem( entries, i );
@@ -2997,9 +3039,7 @@ int parse_py_TraceHeaderLayoutEntry_list( PyObject* entries, segy_header_mapping
         Py_DECREF( type_obj );
         Py_DECREF( zero_obj );
 
-        if( byte < 1 || byte > SEGY_TRACE_HEADER_SIZE ) {
-            return SEGY_INVALID_ARGS;
-        }
+        const int offset = byte - 1;
 
         int err = set_mapping_name_to_offset(
             mapping, spec_entry_name, byte
@@ -3007,7 +3047,7 @@ int parse_py_TraceHeaderLayoutEntry_list( PyObject* entries, segy_header_mapping
         if( err != SEGY_OK ) return err;
 
         err = set_mapping_offset_to_entry_defintion(
-            mapping, spec_entry_name, byte, spec_entry_type, requires_nonzero_value
+            mapping, occupied, spec_entry_name, offset, spec_entry_type, requires_nonzero_value
         );
         if( err != SEGY_OK ) return err;
     }
@@ -3021,12 +3061,10 @@ int parse_py_TraceHeaderLayoutEntry_list( PyObject* entries, segy_header_mapping
      * custom user information. To be compliant with those versions, we allow
      * any field types in SEG00000 bytes 233-240.
      */
-    const int header_name_offset = 233;
-    const segy_entry_definition header_name_entry =
-        mapping->offset_to_entry_definition[header_name_offset - 1];
-    if( header_name_entry.entry_type == SEGY_ENTRY_TYPE_UNDEFINED ) {
+    const int header_name_offset = 233 - 1;
+    if( _mark_offset_occupied( occupied, header_name_offset, 8, true ) == SEGY_OK ) {
         int err = set_mapping_offset_to_entry_defintion(
-            mapping, "header_name", header_name_offset, "string8", false
+            mapping, occupied, "header_name", header_name_offset, "string8", false
         );
         if( err != SEGY_OK ) return err;
     } else {
