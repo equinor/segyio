@@ -2547,26 +2547,27 @@ def test_open_with_custom_mapping_illegal_values():
     """Files where entries have illegal values"""
     parse_error = "error parsing trace header mappings"
     entry_error = "Can't create trace header layout entry"
+    bounds_error = r"xml layout: bytes .* are out of .* bounds"
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-invalid-type-value.sgy')
 
     with pytest.raises(ValueError, match=entry_error):
         segyio.open(testdata / 'mapping-invalid-byte-value.sgy')
 
-    with pytest.raises(ValueError, match=parse_error):
+    with pytest.raises(ValueError, match=bounds_error):
         segyio.open(testdata / 'mapping-invalid-byte-value-negative.sgy')
 
 
 def test_open_with_custom_mapping_byte_value_out_of_bounds():
     """Files or setups where byte value is out of bounds"""
-    parse_error = "error parsing trace header mappings"
-    with pytest.raises(ValueError, match=parse_error):
+    bounds_error = r"xml layout: bytes .* are out of .* bounds"
+    with pytest.raises(ValueError, match=bounds_error):
         segyio.open(testdata / 'mapping-byte-overflow.sgy')
 
-    with pytest.raises(ValueError, match=parse_error):
+    with pytest.raises(ValueError, match=bounds_error):
         segyio.open(testdata / 'mapping-byte-size-overflow.sgy')
 
-    with pytest.raises(ValueError, match=parse_error):
+    with pytest.raises(ValueError, match=bounds_error):
         segyio.open(testdata / 'mapping-byte-size-scale6-overflow.sgy')
 
     with pytest.raises(ValueError, match=r"offset 239, size 4\) out of range"):
@@ -2603,6 +2604,18 @@ def test_open_with_custom_mapping_duplicated_traceheader_names():
         segyio.open(testdata / "mapping-duplicated-header-name.sgy")
     # assure memory is not double-freed
     gc.collect()
+
+
+def test_open_with_custom_mapping_intersecting_entry_bytes():
+    """Files where some entries are intersecting. While it is not directly
+    forbidden, raise to mark files as problematic."""
+    overlap_error = "entry at byte {} overlaps with another entry"
+    with pytest.raises(ValueError, match=overlap_error.format(15)):
+        segyio.open(testdata / "mapping-intersecting-entries.sgy")
+    with pytest.raises(ValueError, match=overlap_error.format(13)):
+        segyio.open(testdata / "mapping-intersecting-duplicate-byte.sgy")
+    with pytest.raises(ValueError, match=overlap_error.format(17)):
+        segyio.open(testdata / "mapping-intersecting-scale6.sgy")
 
 
 def test_open_with_custom_mapping_unsupported():
