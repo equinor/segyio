@@ -110,6 +110,7 @@ Files are created manually.
 | mapping-byte-size-scale6-overflow.sgy    | scale6-exp offset + size is over traceheader length (240).    |
 | mapping-default.sgy                      | XML corresponds exactly to the default SEG-Y rev 2.1 mapping. |
 | mapping-duplicated-entry-name.sgy        | Entries at two different bytes have the same name.            |
+| mapping-duplicated-header-name.sgy       | Two trace headers have the same name.                         |
 | mapping-empty.sgy                        | Root does not have minimal number of required fields.         |
 | mapping-encoding-ext1.sgy                | SEG00001 name encoding does not match text header encoding.   |
 | mapping-encoding-private.sgy             | Proprietary header name encoding != text header encoding.     |
