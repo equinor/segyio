@@ -52,7 +52,7 @@ class Sequence(Sequence):
             # (but returns False), so force a type-error if this still isn't an
             # int-like.
             _ = i + 0
-            raise IndexError('trace index out of range')
+            raise IndexError(f'index out of range: index {i}, length {len(self)}')
 
         return i
 
