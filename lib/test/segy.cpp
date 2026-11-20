@@ -2370,6 +2370,78 @@ TEST_CASE( "segy headers", "[c.segy]" ) {
             CHECK( err == Err::datatype() );
         }
     }
+
+    SECTION( "EBCDIC encoding" ) {
+        unique_segy ufp{ openfile( "test-data/text.sgy", "rb" ) };
+        auto fp = ufp.get();
+        REQUIRE( fp->metadata.encoding == SEGY_EBCDIC );
+
+        SECTION( "read traceheader does not convert non-strings" ) {
+            Err err = segy_read_traceheader(
+                fp, 0, 0, segy_traceheader_default_map(), trace_header
+            );
+            CHECK( err == Err::ok() );
+            // default map treats data as ints, no conversion
+            const unsigned char expected[] = {
+                226, 197, 199, 240, 240, 240, 240, 240
+            };
+            for( int i = 0; i < 8; i++ ) {
+                CHECK( (unsigned char)trace_header[232 + i] == expected[i] );
+            }
+        }
+
+        SECTION( "segy_read_traceheader ignores string in invalid places" ) {
+            segy_entry_definition custom_map[SEGY_TRACE_HEADER_SIZE];
+            memcpy(
+                custom_map, segy_traceheader_default_map(), sizeof( custom_map )
+            );
+
+            segy_entry_definition int_def = {
+                SEGY_ENTRY_TYPE_INT4, false, NULL
+            };
+            segy_entry_definition header_def = {
+                SEGY_ENTRY_TYPE_STRING8, false, NULL
+            };
+            custom_map[232] = int_def;
+            custom_map[236] = header_def;
+
+            Err err = segy_read_traceheader(
+                fp, 0, 0, custom_map, trace_header
+            );
+            CHECK( err == Err::ok() );
+            // string is placed at the wrong position (even overflow)
+            // no action taken
+            const unsigned char expected[] = {
+                226, 197, 199, 240, 240, 240, 240, 240
+            };
+            for( int i = 0; i < 8; i++ ) {
+                CHECK( (unsigned char)trace_header[232 + i] == expected[i] );
+            }
+        }
+
+        SECTION( "read_traceheader changes encoding when entry is present" ) {
+            segy_entry_definition custom_map[SEGY_TRACE_HEADER_SIZE];
+            memcpy(
+                custom_map, segy_traceheader_default_map(), sizeof( custom_map )
+            );
+
+            segy_entry_definition header_def = {
+                SEGY_ENTRY_TYPE_STRING8, false, NULL
+            };
+            custom_map[232] = header_def;
+            Err err = segy_read_traceheader(
+                fp, 0, 0, custom_map, trace_header
+            );
+            CHECK( err == Err::ok() );
+
+            const unsigned char expected[] = {
+                83, 69, 71, 48, 48, 48, 48, 48
+            }; // "SEG00000"
+            for( int i = 0; i < 8; i++ ) {
+                CHECK( (unsigned char)trace_header[232 + i] == expected[i] );
+            }
+        }
+    }
 }
 
 TEST_CASE( "segy_delay_recoding_time works correctly", "[c.segy]" ) {
