@@ -13,6 +13,7 @@
 #include <segyio/segy.h>
 
 #include <algorithm>
+#include <climits>
 #include <cstdint>
 #include <cstring>
 #include <sstream>
@@ -46,6 +47,7 @@ std::string segy_errstr( int err ) {
         case SEGY_INVALID_OFFSETS:     return "segyio.invalid.offsets";
         case SEGY_TRACE_SIZE_MISMATCH: return "segyio.trace.size.mismatch";
         case SEGY_INVALID_ARGS:        return "segyio.invalid.args";
+        case SEGY_TYPE_OVERFLOW:       return "segyio.type.overflow";
         case SEGY_MMAP_ERROR:          return "segyio.mmap.error";
         case SEGY_MMAP_INVALID:        return "segyio.mmap.invalid";
         case SEGY_READONLY:            return "segyio.readonly";
@@ -477,7 +479,10 @@ PyObject* segycreate( segyiofd* self, PyObject* args, PyObject* kwargs ) {
 
     self->trace0 = SEGY_TEXT_HEADER_SIZE + SEGY_BINARY_HEADER_SIZE +
                    SEGY_TEXT_HEADER_SIZE * ext_headers;
-    self->trace_bsize = segy_trsize( format, samples );
+    const int trace_bsize = segy_trsize( format, samples );
+    if( trace_bsize <= 0 )
+        return ValueError( "samples too large: trace size overflows" );
+    self->trace_bsize = trace_bsize;
     self->format = format;
     self->elemsize = elemsize;
     self->samplecount = samples;
@@ -1112,8 +1117,12 @@ PyObject* getline( segyiofd* self, PyObject* args) {
                                   self->trace_bsize);
     if( err ) return Error( err );
 
+    const long long line_elems = (long long)self->samplecount * line_length;
+    if( line_elems > INT_MAX )
+        return ValueError( "line too large" );
+
     segy_to_native( self->format,
-                    self->samplecount * line_length,
+                    static_cast<int>( line_elems ),
                     buffer.buf() );
 
     Py_INCREF( bufferobj );
@@ -1143,12 +1152,13 @@ PyObject* putline( segyiofd* self, PyObject* args) {
 
     buffer_guard buffer( val, PyBUF_CONTIG );
 
-    if( self->trace_bsize * line_length > buffer.len() )
+    const long long line_elems = (long long)self->samplecount * line_length;
+    if( line_elems > INT_MAX || line_elems * self->elemsize > buffer.len() )
         return ValueError("line too short: expected %d elements, got %zd",
-                          self->samplecount * line_length,
+                          static_cast<int>( line_elems ),
                           buffer.len() / self->elemsize );
 
-    const int elems = line_length * self->samplecount;
+    const int elems = static_cast<int>( line_elems );
     segy_from_native( self->format, elems, buffer.buf() );
 
     int err = segy_write_line( fp, line_trace0,
