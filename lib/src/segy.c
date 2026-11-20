@@ -1965,16 +1965,9 @@ static int swap_th_encoding(
     if( ds->metadata.encoding != SEGY_EBCDIC ) return SEGY_OK;
 
     int offset = 232;
-    while( offset < SEGY_TRACE_HEADER_SIZE ) {
-        int datatype = segy_entry_type_to_datatype( mapping[offset].entry_type );
-        if( datatype == SEGY_UNDEFINED_FIELD ) {
-            ++offset;
-            continue;
-        }
-        if( datatype == SEGY_STRING_8_BYTE ) {
-            encode( xs + offset, xs + offset, conversion_table, 8 );
-        }
-        offset += segy_formatsize( datatype );
+    int datatype = segy_entry_type_to_datatype( mapping[offset].entry_type );
+    if( datatype == SEGY_STRING_8_BYTE ) {
+        encode( xs + offset, xs + offset, conversion_table, 8 );
     }
     return SEGY_OK;
 }
