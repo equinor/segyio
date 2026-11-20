@@ -1,5 +1,7 @@
 import tempfile
+
 import numpy as np
+import pytest
 import segyio
 
 # requires Python >3.12
@@ -32,3 +34,29 @@ def test_reading_past_4GB():
 
         with segyio.open(temp_path, "r", strict=False) as f:
             assert np.array_equal(f.trace[trace_count - 1], last_trace)
+
+
+def test_overflow_on_open(tmp_path):
+    """Test that opening a file with which overflow currently used types fail gracefully.
+    Creates a file with:
+    - SAMPLES = 0 (triggers use of EXT_SAMPLES)
+    - EXT_SAMPLES = 1073741764 (causes tricky overflow for int32: 1073741764 * 4 = -240)
+    - Format code 1 (elemsize = 4)
+    """
+
+    temp_path = tmp_path / "overflow.sgy"
+
+    spec = segyio.spec()
+    spec.format = segyio.SegySampleFormat.IBM_FLOAT_4_BYTE
+    spec.samples = range(1)
+    spec.tracecount = 1
+
+    with segyio.create(str(temp_path), spec) as f:
+        f.trace[0] = np.array([0.0], dtype=np.float32)
+
+        f.bin[segyio.BinField.Samples] = 0
+        f.bin[segyio.BinField.ExtSamples] = 1073741764
+        f.bin[segyio.BinField.Format] = 1
+
+    with pytest.raises(RuntimeError, match="trace_bsize=-240"):
+        segyio.open(str(temp_path), ignore_geometry=True)

@@ -1118,6 +1118,9 @@ int segy_collect_metadata(
 
     ds->metadata.samplecount = segy_samples( binheader );
     ds->metadata.trace_bsize = ds->metadata.samplecount * ds->metadata.elemsize;
+    if( ds->metadata.trace_bsize <= 0 ) {
+        return SEGY_TYPE_OVERFLOW;
+    }
 
     int traceheader_count;
     err = segy_traceheaders( binheader, &traceheader_count );
@@ -2052,10 +2055,16 @@ int segy_traces( segy_datasource* ds,
     long long trace_bsize =
         ds->metadata.trace_bsize + SEGY_TRACE_HEADER_SIZE * ds->metadata.traceheader_count;
 
+    if( trace_bsize <= 0 ) {
+        return SEGY_INVALID_ARGS;
+    }
     if( size % trace_bsize != 0 )
         return SEGY_TRACE_SIZE_MISMATCH;
 
-    assert( size / trace_bsize <= (long long)INT_MAX );
+    long long trace_count = size / trace_bsize;
+    if( trace_count > INT_MAX ) {
+        return SEGY_TYPE_OVERFLOW;
+    }
 
     *traces = (int) (size / trace_bsize);
     return SEGY_OK;
