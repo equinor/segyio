@@ -1020,8 +1020,10 @@ int segy_trace_bsize( int samples ) {
 
 int segy_trsize( int format, int samples ) {
     const int elemsize = formatsize( format );
-    if( elemsize < 0 ) return -1;
-    return samples * elemsize;
+    if( elemsize < 0 || samples < 0 ) return -1;
+    const long long size = (long long)samples * elemsize;
+    if( size > INT_MAX ) return -1;
+    return (int)size;
 }
 
 long segy_trace0( const char* binheader ) {
@@ -1274,10 +1276,16 @@ int segy_traces( segy_file* fp,
     size -= trace0;
     trace_bsize += SEGY_TRACE_HEADER_SIZE;
 
+    if( trace_bsize <= 0 ) {
+        return SEGY_INVALID_ARGS;
+    }
     if( size % trace_bsize != 0 )
         return SEGY_TRACE_SIZE_MISMATCH;
 
-    assert( size / trace_bsize <= (long long)INT_MAX );
+    long long trace_count = size / trace_bsize;
+    if( trace_count > INT_MAX ) {
+        return SEGY_TYPE_OVERFLOW;
+    }
 
     *traces = (int) (size / trace_bsize);
     return SEGY_OK;
@@ -1745,7 +1753,8 @@ static inline int subtr_seek( segy_file* fp,
     const int min = start < stop ? start : stop + 1;
     assert( start >= 0 );
     assert( stop >= -1 );
-    assert( abs(stop - start) * elemsize <= trace_bsize );
+    if( (long long)abs( stop - start ) * elemsize > trace_bsize )
+        return SEGY_INVALID_ARGS;
 
     // skip the trace header and skip everything before min
     trace0 += (min * elemsize) + SEGY_TRACE_HEADER_SIZE;
