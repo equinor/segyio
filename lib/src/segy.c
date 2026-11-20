@@ -1555,6 +1555,7 @@ static int slicelength( int start, int stop, int step ) {
  */
 static int bswap_header_field_value(
     const segy_entry_definition* mapping,
+    int mapsize,
     char* xs,
     int offset
 ) {
@@ -1563,6 +1564,8 @@ static int bswap_header_field_value(
     if( datatype == SEGY_STRING_8_BYTE ) return offset + 8;
 
     int size = segy_formatsize( datatype );
+    if( offset + size > mapsize ) return -1;
+
     switch( size ) {
         case 8:
             bswap64_mem( xs + offset, xs + offset );
@@ -1606,7 +1609,9 @@ static int segy_read_traceheader_offset(
     }
 
     if( ds->metadata.endianness == SEGY_LSB ) {
-        int next = bswap_header_field_value( mapping, buf, offset );
+        int next = bswap_header_field_value(
+            mapping, SEGY_TRACE_HEADER_SIZE, buf, offset
+        );
         if( next < 0 ) return SEGY_INVALID_FIELD_DATATYPE;
     }
     return SEGY_OK;
@@ -1704,7 +1709,9 @@ static int bswap_bin( const segy_datasource* ds, char* xs ) {
     const segy_entry_definition* binmap = segy_binheader_map();
     int offset = 0;
     while( offset < SEGY_BINARY_HEADER_SIZE ) {
-        int next = bswap_header_field_value( binmap, xs, offset );
+        int next = bswap_header_field_value(
+            binmap, SEGY_BINARY_HEADER_SIZE, xs, offset
+        );
         if( next < 0 ) return SEGY_INVALID_FIELD_DATATYPE;
         offset = next;
     }
@@ -1937,7 +1944,9 @@ static int bswap_th(
 
     int offset = 0;
     while( offset < SEGY_TRACE_HEADER_SIZE ) {
-        int next = bswap_header_field_value( mapping, xs, offset );
+        int next = bswap_header_field_value(
+            mapping, SEGY_TRACE_HEADER_SIZE, xs, offset
+        );
         if( next < 0 ) return SEGY_INVALID_FIELD_DATATYPE;
         offset = next;
     }

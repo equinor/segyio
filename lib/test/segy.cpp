@@ -2338,6 +2338,39 @@ TEST_CASE( "segy_get/set_bin/tracefield errors", "[c.segy]" ) {
         CHECK( err == Err::field() );
     }
 }
+TEST_CASE( "segy headers", "[c.segy]" ) {
+    char trace_header[SEGY_TRACE_HEADER_SIZE] = { 0 };
+
+    SECTION( "little-endian file" ) {
+        const char* file = "test-data/small-lsb.sgy";
+        unique_segy ufp = unique_segy{
+            segy_open( file, "rb" )
+        };
+        auto fp = ufp.get();
+        Err err = segy_collect_metadata( fp, SEGY_LSB, -1, 0 );
+        REQUIRE( success( err ) );
+
+        SECTION( "segy_read_traceheader accepts valid mappings" ) {
+            Err err = segy_read_traceheader(
+                fp, 0, 0, segy_traceheader_default_map(), trace_header
+            );
+            CHECK( err == Err::ok() );
+        }
+
+        SECTION( "segy_read_traceheader rejects out-of-bounds field" ) {
+            segy_entry_definition custom_map[SEGY_TRACE_HEADER_SIZE];
+            memcpy( custom_map, segy_traceheader_default_map(), sizeof( custom_map ) );
+
+            segy_entry_definition overflow_def = {
+                SEGY_ENTRY_TYPE_INT8, false, NULL
+            };
+            custom_map[236] = overflow_def;
+
+            Err err = segy_read_traceheader( fp, 0, 0, custom_map, trace_header );
+            CHECK( err == Err::datatype() );
+        }
+    }
+}
 
 TEST_CASE( "segy_delay_recoding_time works correctly", "[c.segy]" ) {
     const char* file;
