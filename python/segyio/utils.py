@@ -190,7 +190,13 @@ def parse_trace_headers_layout(xml):
         raise ValueError(msg.format(root.tag))
 
     headers = [root]
-    headers.extend([child for child in root if child.tag == 'extension'])
+    max_extensions = 32767 # cap trace headers by binheader 3507–3508 max value
+    extensions = [child for child in root if child.tag == 'extension']
+    if len(extensions) > max_extensions:
+        raise ValueError(
+            f"Too many layout extensions: {len(extensions)}, max {max_extensions}"
+        )
+    headers.extend(extensions)
 
     layout = {}
 
