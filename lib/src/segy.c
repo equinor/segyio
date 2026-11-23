@@ -2679,7 +2679,7 @@ static inline int subtr_seek( segy_datasource* ds,
         ds,
         traceno,
         ds->metadata.traceheader_count,
-        min * elemsize
+        (long long)min * elemsize
     );
 }
 
@@ -2688,9 +2688,11 @@ static int reverse( void* buf, int elems, int elemsize ) {
     const int last = elems - 1;
     char tmp[ 8 ];
     for( int i = 0; i < elems / 2; ++i ) {
-        memcpy( tmp, arr + i * elemsize, elemsize );
-        memcpy( arr + i * elemsize, arr + (last - i) * elemsize, elemsize );
-        memcpy( arr + (last - i) * elemsize, tmp, elemsize );
+        size_t offset_i = (size_t)i * elemsize;
+        size_t offset_last_i = (size_t)( last - i ) * elemsize;
+        memcpy( tmp, arr + offset_i, elemsize );
+        memcpy( arr + offset_i, arr + offset_last_i, elemsize );
+        memcpy( arr + offset_last_i, tmp, elemsize );
     }
 
     return SEGY_OK;
@@ -2763,6 +2765,7 @@ int segy_readsubtr( segy_datasource* ds,
 
     const int elems = abs( stop - start );
     const int elemsize = ds->metadata.elemsize;
+    const size_t read_len = (size_t)elemsize * elems;
     bool lsb = ds->metadata.endianness == SEGY_LSB;
 
     int err = subtr_seek( ds, traceno, start, stop, elemsize );
@@ -2770,7 +2773,7 @@ int segy_readsubtr( segy_datasource* ds,
 
     // most common case: step == abs(1), reading contiguously
     if( step == 1 || step == -1 ) {
-        err = ds->read( ds, buf, elemsize * elems );
+        err = ds->read( ds, buf, read_len );
         if( err != 0 ) return SEGY_DS_READ_ERROR;
 
         if( lsb ) {
@@ -2786,7 +2789,8 @@ int segy_readsubtr( segy_datasource* ds,
     }
 
     // step != 1, i.e. do strided reads
-    int defstart = start < stop ? 0 : elems - 1;
+    int start_index = start < stop ? 0 : elems - 1;
+    const size_t start_offset = (size_t)elemsize * start_index;
     const int slicelen = slicelength( start, stop, step );
 
     // step is the distance between elems to read, but now we're counting bytes
@@ -2797,12 +2801,12 @@ int segy_readsubtr( segy_datasource* ds,
         if( ds->memory_speedup ) {
             // separate "memory" path is used for better performance
             memfile* mp = (memfile*)ds->stream;
-            const char* cur = (char*)mp->cur + elemsize * defstart;
+            const char* cur = (char*)mp->cur + start_offset;
             for( int i = 0; i < slicelen; cur += step, dst += elemsize, ++i ) {
                 memcpy( dst, cur, elemsize );
             }
         } else {
-            err = ds->seek( ds, elemsize * defstart, SEEK_CUR );
+            err = ds->seek( ds, start_offset, SEEK_CUR );
             if( err != 0 ) return SEGY_DS_SEEK_ERROR;
 
             for( int i = 0; i < slicelen; dst += elemsize, ++i ) {
@@ -2833,16 +2837,16 @@ int segy_readsubtr( segy_datasource* ds,
      * use, but with a significant performance penalty when no buffer is
      * supplied.
      */
-    void* tracebuf = rangebuf ? rangebuf : malloc( elems * elemsize );
+    void* tracebuf = rangebuf ? rangebuf : malloc( read_len );
     if (!tracebuf) return SEGY_MEMORY_ERROR;
 
-    err = ds->read( ds, tracebuf, elemsize * elems );
+    err = ds->read( ds, tracebuf, read_len );
     if( err != 0 ) {
         if( !rangebuf ) free( tracebuf );
         return SEGY_DS_READ_ERROR;
     }
 
-    const char* cur = (char*)tracebuf + elemsize * defstart;
+    const char* cur = (char*)tracebuf + start_offset;
     for( int i = 0; i < slicelen; cur += step, ++i, dst += elemsize )
         memcpy( dst, cur, elemsize );
 
@@ -2878,7 +2882,7 @@ int segy_writesubtr( segy_datasource* ds,
 
     const int elems = abs( stop - start );
     const int elemsize = ds->metadata.elemsize;
-    const size_t range = elems * elemsize;
+    const size_t write_len = (size_t)elemsize * elems;
     bool lsb = ds->metadata.endianness == SEGY_LSB;
 
     int err = subtr_seek( ds, traceno, start, stop, elemsize );
@@ -2893,7 +2897,7 @@ int segy_writesubtr( segy_datasource* ds,
          * be handled by the stride-aware code path
          */
 
-        err = ds->write( ds, buf, range );
+        err = ds->write( ds, buf, write_len );
         if( err != 0 ) return SEGY_DS_WRITE_ERROR;
 
         return SEGY_OK;
@@ -2904,9 +2908,9 @@ int segy_writesubtr( segy_datasource* ds,
      * swapping
      */
     if( ( step == 1 || step == -1 ) && lsb ) {
-        void* tracebuf = rangebuf ? rangebuf : malloc( range );
+        void* tracebuf = rangebuf ? rangebuf : malloc( write_len );
         if (!tracebuf) return SEGY_MEMORY_ERROR;
-        memcpy( tracebuf, buf, range );
+        memcpy( tracebuf, buf, write_len );
 
         if( step == -1 ) reverse( tracebuf, elems, elemsize );
         if( elemsize == 8 ) bswap64vec( tracebuf, elems );
@@ -2914,14 +2918,15 @@ int segy_writesubtr( segy_datasource* ds,
         if( elemsize == 3 ) bswap24vec( tracebuf, elems );
         if( elemsize == 2 ) bswap16vec( tracebuf, elems );
 
-        err = ds->write( ds, tracebuf, range );
+        err = ds->write( ds, tracebuf, write_len );
         if( !rangebuf ) free( tracebuf );
         if( err != 0 ) return SEGY_DS_WRITE_ERROR;
         return SEGY_OK;
     }
 
     // step != 1, i.e. do strided reads
-    int defstart = start < stop ? 0 : elems - 1;
+    int start_index = start < stop ? 0 : elems - 1;
+    const size_t start_offset = (size_t)elemsize * start_index;
     int slicelen = slicelength( start, stop, step );
 
     step *= elemsize;
@@ -2941,7 +2946,7 @@ int segy_writesubtr( segy_datasource* ds,
     const char* src = (const char*)buf;
 
     if( !ds->minimize_requests_number ) {
-        err = ds->seek( ds, elemsize * defstart, SEEK_CUR );
+        err = ds->seek( ds, start_offset, SEEK_CUR );
         if( err != 0 ) return SEGY_DS_SEEK_ERROR;
 
         if( !lsb ) {
@@ -2977,23 +2982,23 @@ int segy_writesubtr( segy_datasource* ds,
         return SEGY_OK;
     }
 
-    void* tracebuf = rangebuf ? rangebuf : malloc( range );
+    void* tracebuf = rangebuf ? rangebuf : malloc( write_len );
     if( !tracebuf ) return SEGY_MEMORY_ERROR;
 
     // like in readsubtr, read a larger chunk and then step through that
-    err = ds->read( ds, tracebuf, range );
+    err = ds->read( ds, tracebuf, write_len );
     if( err != 0 ) {
         free( tracebuf );
         return SEGY_DS_READ_ERROR;
     }
     /* rewind, because ds->read advances stream position */
-    err = ds->seek( ds, -(long long)range, SEEK_CUR );
+    err = ds->seek( ds, -(long long)write_len, SEEK_CUR );
     if( err != 0 ) {
         if( !rangebuf ) free( tracebuf );
         return SEGY_DS_SEEK_ERROR;
     }
 
-    char* cur = (char*)tracebuf + elemsize * defstart;
+    char* cur = (char*)tracebuf + start_offset;
     if( !lsb ) {
         for( ; slicelen > 0; cur += step, --slicelen, src += elemsize ) {
             memcpy( cur, src, elemsize );
@@ -3004,7 +3009,7 @@ int segy_writesubtr( segy_datasource* ds,
         }
     }
 
-    err = ds->write( ds, tracebuf, range );
+    err = ds->write( ds, tracebuf, write_len );
     if( !rangebuf ) free( tracebuf );
 
     if( err != 0 ) return SEGY_DS_WRITE_ERROR;
