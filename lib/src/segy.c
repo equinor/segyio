@@ -685,9 +685,9 @@ static int memread( segy_datasource* self, void* buffer, size_t size ) {
     const unsigned char* begin = mp->addr;
     const unsigned char* end = mp->addr + mp->size;
     const unsigned char* src = mp->cur;
-    const unsigned char* srcend = src + size;
+    const size_t remaining = (size_t)( end - src );
 
-    if ( src < begin || src > end || srcend > end )
+    if( src < begin || src > end || size > remaining )
         return SEGY_FREAD_ERROR;
 
     memcpy( buffer, src, size );
@@ -701,9 +701,9 @@ static int memwrite( segy_datasource* self, const void* buffer, size_t size ) {
     const unsigned char* begin = mp->addr;
     const unsigned char* end = mp->addr + mp->size;
     unsigned char* dest = mp->cur;
-    const unsigned char* destend = dest + size;
+    const size_t remaining = (size_t)( end - dest );
 
-    if ( dest < begin || dest > end || destend > end )
+    if( dest < begin || dest > end || size > remaining )
         return SEGY_FWRITE_ERROR;
 
     memcpy( dest, buffer, size );
