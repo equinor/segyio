@@ -2532,26 +2532,34 @@ def test_open_with_custom_mapping():
 def test_open_with_custom_mapping_illegal_xml_layout():
     """Files where expected xml structure is broken"""
     parse_error = "Invalid trace header layout XML"
-    entry_error = "Can't create trace header layout entry"
+    byte_error = "'byte' must be an integer, got None"
+    name_error = "Layout entry is missing 'name' attribute"
+    type_error = "Layout entry .*: missing 'type' attribute"
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-unparsable.sgy')
 
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-invalid-root.sgy')
 
-    with pytest.raises(ValueError, match=entry_error):
-        segyio.open(testdata / 'mapping-invalid-attribute.sgy')
+    with pytest.raises(ValueError, match=byte_error):
+        segyio.open(testdata / 'mapping-missing-byte.sgy')
+
+    with pytest.raises(ValueError, match=name_error):
+        segyio.open(testdata / 'mapping-missing-name.sgy')
+
+    with pytest.raises(ValueError, match=type_error):
+        segyio.open(testdata / 'mapping-missing-type.sgy')
 
 
 def test_open_with_custom_mapping_illegal_values():
     """Files where entries have illegal values"""
     parse_error = "error parsing trace header mappings"
-    entry_error = "Can't create trace header layout entry"
+    byte_error = "'byte' must be an integer, got 'X'"
     bounds_error = r"xml layout: bytes .* are out of .* bounds"
     with pytest.raises(ValueError, match=parse_error):
         segyio.open(testdata / 'mapping-invalid-type-value.sgy')
 
-    with pytest.raises(ValueError, match=entry_error):
+    with pytest.raises(ValueError, match=byte_error):
         segyio.open(testdata / 'mapping-invalid-byte-value.sgy')
 
     with pytest.raises(ValueError, match=bounds_error):

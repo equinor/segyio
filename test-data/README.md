@@ -117,12 +117,14 @@ Files are created manually.
 | mapping-intersecting-duplicate-byte.sgy  | Two different entries have the same byte offset name.         |
 | mapping-intersecting-entries.sgy         | Entities occupy the same space.                               |
 | mapping-intersecting-scale6.sgy          | Entry starts where scale 6 exponent already lies.             |
-| mapping-invalid-attribute.sgy            | Last entry does not have 'byte' attribute.                    |
 | mapping-invalid-byte-value.sgy           | 'byte' has an unexpected string value.                        |
 | mapping-invalid-byte-value-negative.sgy  | 'byte' has an unexpected negative value.                      |
 | mapping-invalid-root.sgy                 | Root does not define standard header layout.                  |
 | mapping-invalid-type-value.sgy           | 'type' has an unknown value.                                  |
 | mapping-minimal.sgy                      | File with minimal number of defined fields segyio can open.   |
+| mapping-missing-byte.sgy                 | Last entry does not have 'byte' attribute.                    |
+| mapping-missing-name.sgy                 | Last entry does not have 'name' attribute.                    |
+| mapping-missing-type.sgy                 | Last entry does not have 'type' attribute.                    |
 | mapping-mixed-order.sgy                  | XML layouts are in different order than headers in file.      |
 | mapping-multiple-stanzas.sgy             | Other stanzas are present before and after layout stanza.     |
 | mapping-no-extension1.sgy                | Only standard and proprietary trace headers are present.      |

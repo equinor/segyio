@@ -131,6 +131,21 @@ class MemoryBufferDatasourceDescriptor():
 
 class TraceHeaderLayoutEntry:
     def __init__(self, name, byte, type, requires_nonzero_value):
+        if name is None:
+            raise ValueError("Layout entry is missing 'name' attribute")
+
+        try:
+            byte = int(byte)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Layout entry '{name}': 'byte' must be an integer, got {byte!r}"
+            )
+
+        if type is None:
+            raise ValueError(
+                f"Layout entry '{name}' at byte {byte}: missing 'type' attribute"
+            )
+
         self.name = name
         self.byte = int(byte)
         self.type = type
@@ -186,17 +201,14 @@ def parse_trace_headers_layout(xml):
             name = header.get('name')
             if not name:
                 raise ValueError("Extension header is missing name attribute")
-        try:
-            entries = [
-                TraceHeaderLayoutEntry(
-                    child.get('name'),
-                    child.get('byte'),
-                    child.get('type'),
-                    child.get('if-non-zero', '0')
-                ) for child in header if child.tag == 'entry'
-            ]
-            layout[name] = entries
-        except Exception as e:
-            raise ValueError(f"Can't create trace header layout entry: {e}") from e
+        entries = [
+            TraceHeaderLayoutEntry(
+                child.get('name'),
+                child.get('byte'),
+                child.get('type'),
+                child.get('if-non-zero', '0')
+            ) for child in header if child.tag == 'entry'
+        ]
+        layout[name] = entries
 
     return layout
