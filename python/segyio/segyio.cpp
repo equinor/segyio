@@ -2361,7 +2361,19 @@ PyObject* format( PyObject* , PyObject* args ) {
 
     buffer_guard buffer( out, PyBUF_CONTIG );
 
-    const int len = static_cast<int>( buffer.len() / sizeof( float ) );
+    const int elemsize = segy_formatsize( format );
+    if( elemsize <= 0 ) {
+        return ValueError( "Invalid format code: %d", format );
+    }
+
+    const int len = static_cast<int>( buffer.len() / elemsize );
+    if( len * elemsize != buffer.len() ) {
+        return ValueError(
+            "Buffer size %d is not a multiple of format element size %d",
+            static_cast<int>( buffer.len() ), elemsize
+        );
+    }
+
     segy_to_native( format, len, buffer.buf() );
 
     Py_INCREF( out );

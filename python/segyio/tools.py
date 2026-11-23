@@ -1,6 +1,6 @@
 import segyio
 from . import TraceSortingFormat
-from . import SegySampleFormat
+from .segysampleformat import SegySampleFormat, FORMAT_TO_NUMPY_DTYPE
 
 import numpy as np
 import textwrap
@@ -139,6 +139,7 @@ def native(data,
     ----------
 
     data : numpy.ndarray
+        Raw sample bytes in big-endian byte order.
     format : int or segyio.SegySampleFormat
     copy : bool
         If True, convert on a copy, and leave the input array unmodified
@@ -164,11 +165,15 @@ def native(data,
 
     """
 
-    data = data.view( dtype = np.single )
-    if copy:
-        data = np.copy( data )
-
     format = int(segyio.SegySampleFormat(format))
+    if format not in FORMAT_TO_NUMPY_DTYPE:
+        raise KeyError(f"Unsupported trace sample format: {format}")
+
+    expected_dtype = FORMAT_TO_NUMPY_DTYPE[format]
+    data = data.view(dtype=expected_dtype)
+    if copy:
+        data = np.copy(data)
+
     return segyio._segyio.native(data, format)
 
 def collect(itr):

@@ -1,3 +1,5 @@
+import numpy as np
+
 from . import Enum
 
 class SegySampleFormat(Enum):
@@ -17,3 +19,19 @@ class SegySampleFormat(Enum):
     UNSIGNED_CHAR_1_BYTE = 16
     NOT_IN_USE_1 = 19
     NOT_IN_USE_2 = 20
+
+
+FORMAT_TO_NUMPY_DTYPE = {
+    -1: np.float32,
+    SegySampleFormat.IBM_FLOAT_4_BYTE: np.float32,
+    SegySampleFormat.SIGNED_INTEGER_4_BYTE: np.int32,
+    SegySampleFormat.SIGNED_SHORT_2_BYTE: np.int16,
+    SegySampleFormat.IEEE_FLOAT_4_BYTE: np.float32,
+    SegySampleFormat.IEEE_FLOAT_8_BYTE: np.float64,
+    SegySampleFormat.SIGNED_CHAR_1_BYTE: np.int8,
+    SegySampleFormat.SIGNED_INTEGER_8_BYTE: np.int64,
+    SegySampleFormat.UNSIGNED_INTEGER_4_BYTE: np.uint32,
+    SegySampleFormat.UNSIGNED_SHORT_2_BYTE: np.uint16,
+    SegySampleFormat.UNSIGNED_INTEGER_8_BYTE: np.uint64,
+    SegySampleFormat.UNSIGNED_CHAR_1_BYTE: np.uint8,
+}
