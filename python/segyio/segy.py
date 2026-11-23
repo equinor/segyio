@@ -8,6 +8,7 @@ import numpy as np
 
 from .gather import Gather, Groups
 from .line import Line
+from .segysampleformat import FORMAT_TO_NUMPY_DTYPE
 from .trace import Trace, Header, Attributes, Text, Stanza
 from .trace import RowLayoutEntries, FileFieldAccessor
 from .field import Field
@@ -68,20 +69,7 @@ class SegyFile(object):
         self._traceheader_count = metrics['traceheader_count']
 
         try:
-            self._dtype = np.dtype({
-               -1: np.float32,
-                1: np.float32,
-                2: np.int32,
-                3: np.int16,
-                5: np.float32,
-                6: np.float64,
-                8: np.int8,
-                9: np.int64,
-                10: np.uint32,
-                11: np.uint16,
-                12: np.uint64,
-                16: np.uint8,
-            }[self._fmt])
+            self._dtype = np.dtype(FORMAT_TO_NUMPY_DTYPE[self._fmt])
         except KeyError:
             problem = 'Unknown trace value format {}'.format(self._fmt)
             raise RuntimeError(problem)

@@ -110,6 +110,27 @@ def test_native():
             assert np.array_equal(segytr, segyio.tools.native(filetr))
 
 
+@pytest.mark.parametrize("format_code", [1, 2, 3, 5, 6, 8, 9, 10, 11, 12])
+def test_native_all_formats(format_code):
+    filename = testdata / f"multiformats/Format{format_code}msb.sgy"
+
+    with segyio.open(filename, endian="big") as sgy:
+        assert int(sgy.format) == format_code
+        expected = sgy.trace[0]
+
+        with open(str(filename), "rb") as f:
+            f.seek(3600 + 240)
+            elem_size = len(expected.tobytes()) // len(expected)
+            raw_bytes = f.read(len(expected) * elem_size)
+
+        raw_uint8 = np.frombuffer(raw_bytes, dtype=np.uint8)
+        converted = segyio.tools.native(raw_uint8, format=format_code)
+
+        assert np.array_equal(converted, expected), (
+            f"Format {format_code}: converted array doesn't match expected"
+        )
+
+
 def test_cube_filename():
     with segyio.open(testdata / 'small.sgy') as f:
         c1 = segyio.tools.cube(f)
