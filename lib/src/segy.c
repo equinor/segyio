@@ -1757,7 +1757,7 @@ static inline int subtr_seek( segy_file* fp,
         return SEGY_INVALID_ARGS;
 
     // skip the trace header and skip everything before min
-    trace0 += (min * elemsize) + SEGY_TRACE_HEADER_SIZE;
+    trace0 += ((long)min * elemsize) + SEGY_TRACE_HEADER_SIZE;
     return segy_seek( fp, traceno, trace0, trace_bsize );
 }
 
@@ -1766,9 +1766,11 @@ static int reverse( void* buf, int elems, int elemsize ) {
     const int last = elems - 1;
     char tmp[ 8 ];
     for( int i = 0; i < elems / 2; ++i ) {
-        memcpy( tmp, arr + i * elemsize, elemsize );
-        memcpy( arr + i * elemsize, arr + (last - i) * elemsize, elemsize );
-        memcpy( arr + (last - i) * elemsize, tmp, elemsize );
+        size_t offset_i = (size_t)i * elemsize;
+        size_t offset_last_i = (size_t)(last - i) * elemsize;
+        memcpy( tmp, arr + offset_i, elemsize );
+        memcpy( arr + offset_i, arr + offset_last_i, elemsize );
+        memcpy( arr + offset_last_i, tmp, elemsize );
     }
 
     return SEGY_OK;
@@ -1854,6 +1856,7 @@ int segy_readsubtr( segy_file* fp,
 
     const int elems = abs( stop - start );
     const int elemsize = fp->elemsize;
+    const size_t read_len = (size_t)elemsize * elems;
 
     int err = subtr_seek( fp, traceno, start, stop, elemsize, trace0, trace_bsize );
     if( err != SEGY_OK ) return err;
@@ -1862,7 +1865,7 @@ int segy_readsubtr( segy_file* fp,
     if( step == 1 || step == -1 ) {
 
         if( fp->addr ) {
-            err = memread( buf, fp, fp->cur, elemsize * elems );
+            err = memread( buf, fp, fp->cur, read_len );
             if( err != SEGY_OK ) return err;
         } else {
             const int readc = (int) fread( buf, elemsize, elems, fp->fp );
@@ -1882,7 +1885,8 @@ int segy_readsubtr( segy_file* fp,
     }
 
     // step != 1, i.e. do strided reads
-    int defstart = start < stop ? 0 : elems - 1;
+    int start_index = start < stop ? 0 : elems - 1;
+    const size_t start_offset = (size_t)elemsize * start_index;
     const int slicelen = slicelength( start, stop, step );
 
     // step is the distance between elems to read, but now we're counting bytes
@@ -1891,7 +1895,7 @@ int segy_readsubtr( segy_file* fp,
 
 
     if( fp->addr ) {
-        const char* cur = (char*)fp->cur + elemsize * defstart;
+        const char* cur = (char*)fp->cur + start_offset;
         for( int i = 0; i < slicelen; cur += step, dst += elemsize, ++i )
             memcpy( dst, cur, elemsize );
 
@@ -1914,7 +1918,7 @@ int segy_readsubtr( segy_file* fp,
      * use, but with a significant performance penalty when no buffer is
      * supplied.
      */
-    void* tracebuf = rangebuf ? rangebuf : malloc( elems * elemsize );
+    void* tracebuf = rangebuf ? rangebuf : malloc( read_len );
     if (!tracebuf) return SEGY_MEMORY_ERROR;
 
     const int readc = (int) fread( tracebuf, elemsize, elems, fp->fp );
@@ -1923,7 +1927,7 @@ int segy_readsubtr( segy_file* fp,
         return SEGY_FREAD_ERROR;
     }
 
-    const char* cur = (char*)tracebuf + elemsize * defstart;
+    const char* cur = (char*)tracebuf + start_offset;
     for( int i = 0; i < slicelen; cur += step, ++i, dst += elemsize )
         memcpy( dst, cur, elemsize );
 
@@ -2004,6 +2008,7 @@ int segy_writesubtr( segy_file* fp,
 
     const int elems = abs( stop - start );
     const int elemsize = fp->elemsize;
+    const size_t write_len = (size_t)elemsize * elems;
 
     int err = subtr_seek( fp, traceno, start, stop, elemsize, trace0, trace_bsize );
     if( err != SEGY_OK ) return err;
@@ -2017,7 +2022,7 @@ int segy_writesubtr( segy_file* fp,
          * be handled by the stride-aware code path
          */
         if( fp->addr ) {
-            err = memwrite( fp, fp->cur, buf, elemsize * elems );
+            err = memwrite( fp, fp->cur, buf, write_len );
             if( err ) return err;
         } else {
             const int writec = (int) fwrite( buf, elemsize, elems, fp->fp );
@@ -2032,9 +2037,9 @@ int segy_writesubtr( segy_file* fp,
      * swapping
      */
     if( !fp->addr && (step == 1 || step == -1) && fp->lsb ) {
-        void* tracebuf = rangebuf ? rangebuf : malloc( elems * elemsize );
+        void* tracebuf = rangebuf ? rangebuf : malloc( write_len );
         if (!tracebuf) return SEGY_MEMORY_ERROR;
-        memcpy( tracebuf, buf, elemsize * elems );
+        memcpy( tracebuf, buf, write_len );
 
         if (step == -1) reverse(tracebuf, elems, elemsize);
         if (fp->elemsize == 8) bswap64vec(tracebuf, elems);
@@ -2054,7 +2059,8 @@ int segy_writesubtr( segy_file* fp,
     }
 
     // step != 1, i.e. do strided reads
-    int defstart = start < stop ? 0 : elems - 1;
+    int start_index = start < stop ? 0 : elems - 1;
+    const size_t start_offset = (size_t)elemsize * start_index;
     int slicelen = slicelength( start, stop, step );
 
     // step is the distance between elems, but we're counting bytes
@@ -2062,7 +2068,7 @@ int segy_writesubtr( segy_file* fp,
 
     if( fp->addr ) {
         /* if mmap is on, strided write is trivial and fast */
-        char* cur = (char*)fp->cur + elemsize * defstart;
+        char* cur = (char*)fp->cur + start_offset;
 
         if( !fp->lsb ) {
             step *= elemsize;
@@ -2079,20 +2085,20 @@ int segy_writesubtr( segy_file* fp,
         return SEGY_OK;
     }
 
-    void* tracebuf = rangebuf ? rangebuf : malloc( elems * elemsize );
+    void* tracebuf = rangebuf ? rangebuf : malloc( write_len );
     if (!tracebuf) return SEGY_MEMORY_ERROR;
 
     // like in readsubtr, read a larger chunk and then step through that
     const int readc = (int) fread( tracebuf, elemsize, elems, fp->fp );
     if( readc != elems ) { free( tracebuf ); return SEGY_FREAD_ERROR; }
     /* rewind, because fread advances the file pointer */
-    err = fseek( fp->fp, -(elems * elemsize), SEEK_CUR );
+    err = fseek( fp->fp, -(long)write_len, SEEK_CUR );
     if( err != 0 ) {
         if( !rangebuf ) free( tracebuf );
         return SEGY_FSEEK_ERROR;
     }
 
-    char* cur = (char*)tracebuf + elemsize * defstart;
+    char* cur = (char*)tracebuf + start_offset;
     if( !fp->lsb ) {
         step *= elemsize;
         for( ; slicelen > 0; cur += step, --slicelen, src += elemsize )
