@@ -2492,7 +2492,8 @@ static const NameMapEntry standard_name_map[] = {
     { "sp",          SEGY_TR_SHOT_POINT              },
     { "sp_scal",     SEGY_TR_SHOT_POINT_SCALAR       },
     { "samp_unit",   SEGY_TR_MEASURE_UNIT            },
-    { "trans_const", SEGY_TR_TRANSDUCTION_MANT       }, // and SEGY_TR_TRANSDUCTION_EXP
+    { "trans_const", SEGY_TR_TRANSDUCTION_MANT       },
+    { "trans_e",     SEGY_TR_TRANSDUCTION_EXP        }, // no full support for scale6
     { "trans_unit",  SEGY_TR_TRANSDUCTION_UNIT       },
     { "dev_id",      SEGY_TR_DEVICE_ID               },
     { "tm_scal",     SEGY_TR_SCALAR_TRACE_HEADER     },
@@ -2500,8 +2501,11 @@ static const NameMapEntry standard_name_map[] = {
     { "src_dir1",    SEGY_TR_SOURCE_ENERGY_DIR_VERT  },
     { "src_dir2",    SEGY_TR_SOURCE_ENERGY_DIR_XLINE },
     { "src_dir3",    SEGY_TR_SOURCE_ENERGY_DIR_ILINE },
-    { "smeasure",    SEGY_TR_SOURCE_MEASURE_MANT     }, // and SEGY_TR_SOURCE_MEASURE_EXP
+    { "smeasure",    SEGY_TR_SOURCE_MEASURE_MANT     },
+    { "smeasure_e",  SEGY_TR_SOURCE_MEASURE_EXP      }, // no full support for scale6
     { "sm_unit",     SEGY_TR_SOURCE_MEASURE_UNIT     },
+    { "legacy1",     SEGY_TR_UNASSIGNED1             }, // unassigned fields rev1.0
+    { "legacy2",     SEGY_TR_UNASSIGNED2             }, // legacy unassigned rev1.0
 };
 
 /** D8 names to SEGY names. Contains all the known names, not only the ones used
@@ -3022,13 +3026,16 @@ int parse_py_TraceHeaderLayoutEntry_list( PyObject* entries, segy_header_mapping
         PyObject* byte_obj = PyObject_GetAttrString( entry, "byte" );
         PyObject* type_obj = PyObject_GetAttrString( entry, "type" );
         PyObject* zero_obj = PyObject_GetAttrString( entry, "requires_nonzero_value" );
-        if( !name_obj || !byte_obj || !type_obj || !zero_obj ) {
+        if( !name_obj || !byte_obj || !type_obj || !zero_obj ||
+            !PyUnicode_Check( name_obj ) || !PyUnicode_Check( type_obj )
+        ) {
             Py_XDECREF( name_obj );
             Py_XDECREF( byte_obj );
             Py_XDECREF( type_obj );
             Py_XDECREF( zero_obj );
             return SEGY_INVALID_ARGS;
         }
+
         std::string spec_entry_name( PyUnicode_AsUTF8( name_obj ) );
         int byte = (int)PyLong_AsLong( byte_obj );
         std::string spec_entry_type( PyUnicode_AsUTF8( type_obj ) );
@@ -3186,7 +3193,7 @@ int entry_defintion_to_py_TraceHeaderLayoutEntry(
         entry_type = segytype_to_spectype_map.at( def.entry_type );
     }
 
-    char* name = NULL;
+    const char* name = "";
     if( def.name != NULL ) {
         name = def.name;
     }
