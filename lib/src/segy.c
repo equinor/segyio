@@ -811,9 +811,9 @@ int segy_field_forall( segy_file* fp,
 static int memread( void* dest, const segy_file* fp, const void* src, size_t n ) {
     const void* begin = fp->addr;
     const void* end = (const char*)fp->addr + fp->fsize;
-    const void* srcend = (const char*)src + n;
+    const size_t remaining = (size_t)( (const char*)end - (const char*)src );
 
-    if( src < begin || src > end || srcend > end )
+    if( src < begin || src > end || n > remaining )
         return SEGY_FREAD_ERROR;
 
     memcpy( dest, src, n );
@@ -823,9 +823,9 @@ static int memread( void* dest, const segy_file* fp, const void* src, size_t n )
 static int memwrite( const segy_file* fp, void* dest, const void* src, size_t n ) {
     const void* begin = fp->addr;
     const void* end = (const char*)fp->addr + fp->fsize;
-    const void* destend = (const char*)dest + n;
+    const size_t remaining = (size_t)( (const char*)end - (const char*)dest );
 
-    if( dest < begin || dest > end || destend > end )
+    if( dest < begin || dest > end || n > remaining )
         return SEGY_FWRITE_ERROR;
 
     memcpy( dest, src, n );
