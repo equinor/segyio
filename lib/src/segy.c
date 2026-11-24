@@ -2763,6 +2763,9 @@ int segy_readsubtr( segy_datasource* ds,
                     void* buf,
                     void* rangebuf ) {
 
+    const int slicelen = slicelength( start, stop, step );
+    if( slicelen == 0 ) return SEGY_OK;
+
     const int elems = abs( stop - start );
     const int elemsize = ds->metadata.elemsize;
     const size_t read_len = (size_t)elemsize * elems;
@@ -2791,7 +2794,6 @@ int segy_readsubtr( segy_datasource* ds,
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
     const size_t start_offset = (size_t)elemsize * start_index;
-    const int slicelen = slicelength( start, stop, step );
 
     // step is the distance between elems to read, but now we're counting bytes
     step *= elemsize;
@@ -2880,6 +2882,9 @@ int segy_writesubtr( segy_datasource* ds,
 
     if( !ds->writable ) return SEGY_READONLY;
 
+    int slicelen = slicelength( start, stop, step );
+    if( slicelen == 0 ) return SEGY_OK;
+
     const int elems = abs( stop - start );
     const int elemsize = ds->metadata.elemsize;
     const size_t write_len = (size_t)elemsize * elems;
@@ -2927,7 +2932,6 @@ int segy_writesubtr( segy_datasource* ds,
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
     const size_t start_offset = (size_t)elemsize * start_index;
-    int slicelen = slicelength( start, stop, step );
 
     step *= elemsize;
 
