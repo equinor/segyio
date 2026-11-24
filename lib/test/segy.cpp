@@ -977,6 +977,52 @@ TEST_CASE_METHOD( smallstep,
     CHECK_THAT( xs, ApproxRange( expected ) );
 }
 
+TEST_CASE_METHOD( smallstep,
+                  "read inverted slice (positive step) is no-op",
+                  "[c.segy]" ) {
+    const int start = 5;
+    const int stop  = 2;
+    const int step  = 1;
+    void* rangebuf = nullptr;
+    std::vector< float > xs( 0 );
+
+    Err err = segy_readsubtr( fp,
+                              traceno,
+                              start,
+                              stop,
+                              step,
+                              xs.data(),
+                              rangebuf,
+                              trace0,
+                              trace_bsize );
+
+    CHECK( success( err ) );
+    CHECK( xs.size() == 0 );
+}
+
+TEST_CASE_METHOD( smallstep,
+                  "read inverted slice (negative step) is no-op",
+                  "[c.segy]" ) {
+    const int start = 2;
+    const int stop  = 8;
+    const int step  = -1;
+    void* rangebuf = nullptr;
+    std::vector< float > xs( 0 );
+
+    Err err = segy_readsubtr( fp,
+                              traceno,
+                              start,
+                              stop,
+                              step,
+                              xs.data(),
+                              rangebuf,
+                              trace0,
+                              trace_bsize );
+
+    CHECK( success( err ) );
+    CHECK( xs.size() == 0 );
+}
+
 TEST_CASE_METHOD( smallcube,
                   "reading the first inline gives correct values",
                   "[c.segy]" ) {
@@ -1160,6 +1206,42 @@ TEST_CASE_METHOD( (writesubtr< 24, -1, -5 >),
     expected.at( 14 ) = out.at( 2 );
     expected.at( 9 )  = out.at( 3 );
     expected.at( 4 )  = out.at( 4 );
+    segy_from_native( format, out.size(), out.data() );
+
+    Err err = segy_writesubtr( fp, traceno,
+                                   start,
+                                   stop,
+                                   step,
+                                   out.data(),
+                                   rangebuf,
+                                   trace0,
+                                   trace_bsize );
+
+    CHECK( success( err ) );
+}
+
+TEST_CASE_METHOD( (writesubtr< 5, 2, 1 >),
+                  "write inverted slice (positive step) - no-op",
+                  "[c.segy]" ) {
+    std::vector< float > out = { 1.0, 2.0, 3.0 };
+    segy_from_native( format, out.size(), out.data() );
+
+    Err err = segy_writesubtr( fp, traceno,
+                                   start,
+                                   stop,
+                                   step,
+                                   out.data(),
+                                   rangebuf,
+                                   trace0,
+                                   trace_bsize );
+
+    CHECK( success( err ) );
+}
+
+TEST_CASE_METHOD( (writesubtr< 2, 8, -1 >),
+                  "write inverted slice (negative step) - no-op",
+                  "[c.segy]" ) {
+    std::vector< float > out = { 10.0, 20.0, 30.0 };
     segy_from_native( format, out.size(), out.data() );
 
     Err err = segy_writesubtr( fp, traceno,

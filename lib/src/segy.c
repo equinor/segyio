@@ -1854,6 +1854,9 @@ int segy_readsubtr( segy_file* fp,
                     long trace0,
                     int trace_bsize ) {
 
+    const int slicelen = slicelength( start, stop, step );
+    if( slicelen == 0 ) return SEGY_OK;
+
     const int elems = abs( stop - start );
     const int elemsize = fp->elemsize;
     const size_t read_len = (size_t)elemsize * elems;
@@ -1887,7 +1890,6 @@ int segy_readsubtr( segy_file* fp,
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
     const size_t start_offset = (size_t)elemsize * start_index;
-    const int slicelen = slicelength( start, stop, step );
 
     // step is the distance between elems to read, but now we're counting bytes
     step *= elemsize;
@@ -2006,6 +2008,9 @@ int segy_writesubtr( segy_file* fp,
 
     if( !fp->writable ) return SEGY_READONLY;
 
+    int slicelen = slicelength( start, stop, step );
+    if( slicelen == 0 ) return SEGY_OK;
+
     const int elems = abs( stop - start );
     const int elemsize = fp->elemsize;
     const size_t write_len = (size_t)elemsize * elems;
@@ -2061,7 +2066,6 @@ int segy_writesubtr( segy_file* fp,
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
     const size_t start_offset = (size_t)elemsize * start_index;
-    int slicelen = slicelength( start, stop, step );
 
     // step is the distance between elems, but we're counting bytes
     const char* src = (const char*)buf;

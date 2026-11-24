@@ -202,6 +202,8 @@ class Trace(Sequence):
 
         try:
             i = self.wrapindex(i)
+            if n_elements == 0:
+                return np.zeros(0, dtype=self.dtype)
             buf = np.zeros(n_elements, dtype = self.dtype)
             tr = self.filehandle.gettr(buf, i, 1, 1, start, stop, step, n_elements)
             return tr[0] if single else tr
@@ -210,6 +212,8 @@ class Trace(Sequence):
 
         try:
             indices = i.indices(len(self))
+            if n_elements == 0:
+                return (np.zeros(0, dtype=self.dtype) for _ in range(*indices))
             def gen():
                 # double-buffer the trace. when iterating over a range, we want
                 # to make sure the visible change happens as late as possible,
