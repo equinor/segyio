@@ -520,6 +520,11 @@ int parse_extended_text_headers( segyfd* self );
 /** Frees segy_header_mapping names allocated on heap. */
 int free_header_mappings_names( segy_header_mapping* mappings, size_t mappings_length );
 
+/** Synchronizes the traceheader mappings from the segyfd structure (complete
+ * set of mappings, including private ones) to the underlying segy_datasource
+ * (standard and extension1 headers which C library works with). */
+void sync_datasource_mappings( segyfd* self );
+
 /** Updates traceheader_mappings field from provided xml_stanza_data and user
  * defined iline/xline. If required mappings are not found, default are used.
  * Returns SEGY_OK if requested mapping override was successful, sets error and
@@ -2743,6 +2748,28 @@ int initialize_traceheader_mappings(
     return SEGY_OK;
 }
 
+void sync_datasource_mappings( segyfd* self ) {
+    segy_datasource* ds = self->ds;
+    const auto& mappings = self->traceheader_mappings;
+
+    memcpy(
+        &ds->traceheader_mapping_standard,
+        &mappings[0],
+        sizeof( ds->traceheader_mapping_standard )
+    );
+
+    if( mappings.size() >= 2 && strncmp( mappings[1].name, "SEG00001", 8 ) == 0 ) {
+        memcpy(
+            &ds->traceheader_mapping_extension1,
+            &mappings[1],
+            sizeof( ds->traceheader_mapping_extension1 )
+        );
+    } else {
+        memset( &ds->traceheader_mapping_extension1, 0,
+                sizeof( ds->traceheader_mapping_extension1 ) );
+    }
+}
+
 int set_traceheader_mappings(
     segyfd* self,
     std::vector<char>& layout_stanza_data,
@@ -2768,21 +2795,7 @@ int set_traceheader_mappings(
     );
     if( err != SEGY_OK ) return err;
 
-    segy_datasource* ds = self->ds;
-    memcpy(
-        &ds->traceheader_mapping_standard,
-        &self->traceheader_mappings[0],
-        sizeof( ds->traceheader_mapping_standard )
-    );
-    if( self->traceheader_mappings.size() >= 2 &&
-        strncmp( self->traceheader_mappings[1].name, "SEG00001", 8 ) == 0 ) {
-        memcpy(
-            &ds->traceheader_mapping_extension1,
-            &self->traceheader_mappings[1],
-            sizeof( ds->traceheader_mapping_extension1 )
-        );
-    }
-
+    sync_datasource_mappings( self );
     return SEGY_OK;
 }
 
@@ -2811,11 +2824,14 @@ int reorder_traceheader_mappings(segyfd* self) {
     // same mapping is not copied twice, or same strings would be owned by
     // multiple entities, which could lead to double-free errors.
     std::vector<segy_header_mapping> ordered_mappings;
+    std::vector<bool> used( self->traceheader_mappings.size(), false );
     for (const auto& header_name : traceheader_names) {
         bool found = false;
-        for (const auto& mapping : self->traceheader_mappings) {
+        for (size_t i = 0; i < self->traceheader_mappings.size(); ++i) {
+            const auto& mapping = self->traceheader_mappings[i];
             if (std::strncmp(mapping.name, header_name.data(), 8) == 0) {
                 ordered_mappings.push_back(mapping);
+                used[i] = true;
                 found = true;
                 break;
             }
@@ -2825,7 +2841,13 @@ int reorder_traceheader_mappings(segyfd* self) {
             return SEGY_INVALID_ARGS;
         }
     }
+
+    for( size_t i = 0; i < self->traceheader_mappings.size(); ++i ) {
+        if( used[i] ) continue;
+        free_header_mappings_names( &self->traceheader_mappings[i], 1 );
+    }
     self->traceheader_mappings = std::move(ordered_mappings);
+    sync_datasource_mappings( self );
     return SEGY_OK;
 }
 
