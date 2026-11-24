@@ -169,6 +169,16 @@ def native(data,
         data = np.copy( data )
 
     format = int(segyio.SegySampleFormat(format))
+    if format in (
+        SegySampleFormat.IEEE_FLOAT_8_BYTE,
+        SegySampleFormat.SIGNED_INTEGER_8_BYTE,
+        SegySampleFormat.UNSIGNED_INTEGER_8_BYTE,
+    ):
+        raise NotImplementedError(
+            f"Sample format {format} (8-byte) not supported. "
+            "Function is expected to handle 4-byte float formats only."
+        )
+
     return segyio._segyio.native(data, format)
 
 def collect(itr):
