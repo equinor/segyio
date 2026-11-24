@@ -327,6 +327,18 @@ def test_traces_subslicing(openfn, kwargs):
         assert len(traces) == 3
         assert traces[0].shape[0] == 6
 
+        # regression test for inverted bounds bug
+        assert np.array_equal(f.trace[0, 5:2], f.trace[0][5:2])
+        assert np.array_equal(f.trace[0, 2:8:-1], f.trace[0][2:8:-1])
+        assert len(f.trace[0, 5:2]) == 0
+        assert len(f.trace[0, 2:8:-1]) == 0
+        tracegen = list(f.trace[0:2, 9:0])
+        assert all(len(r) == 0 for r in tracegen)
+
+        traces = list(f.trace[0:5, 5:5])
+        assert len(traces) == 5
+        assert all(len(t) == 0 for t in traces)
+
 
 def test_traces_offset():
     with segyio.open(testdata / 'small-ps.sgy') as f:
