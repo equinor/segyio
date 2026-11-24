@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -961,12 +962,25 @@ PyObject* suopen( segyfd* self, PyObject* args, PyObject* kwargs ) {
     return RuntimeError( msg.str().c_str() );
 }
 
+PyObject* segyfd_new( PyTypeObject* type, PyObject*, PyObject* ) {
+    segyfd* self = (segyfd*)type->tp_alloc( type, 0 );
+    if( !self ) return NULL;
+
+    new( &self->ds ) autods();
+    new( &self->stanzas ) std::vector<stanza_header>();
+    new( &self->traceheader_mappings ) std::vector<segy_header_mapping>();
+
+    return (PyObject*)self;
+}
+
 void dealloc( segyfd* self ) {
     free_header_mappings_names(
         self->traceheader_mappings.data(),
         self->traceheader_mappings.size()
     );
     self->ds.close();
+    self->~segyfd();
+
     Py_TYPE( self )->tp_free( (PyObject*) self );
 }
 
@@ -3365,7 +3379,7 @@ static struct PyModuleDef segyio_module = {
 PyMODINIT_FUNC
 PyInit__segyio(void) {
 
-    Segyfd.tp_new = PyType_GenericNew;
+    Segyfd.tp_new = fd::segyfd_new;
     if( PyType_Ready( &Segyfd ) < 0 ) return NULL;
 
     PyObject* m = PyModule_Create(&segyio_module);
@@ -3380,7 +3394,7 @@ PyInit__segyio(void) {
 #else
 PyMODINIT_FUNC
 init_segyio(void) {
-    Segyfd.tp_new = PyType_GenericNew;
+    Segyfd.tp_new = fd::segyfd_new;
     if( PyType_Ready( &Segyfd ) < 0 ) return;
 
     PyObject* m = Py_InitModule("_segyio", SegyMethods);
