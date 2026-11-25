@@ -2689,17 +2689,16 @@ int initialize_traceheader_mappings(
             }
         };
 
-        const size_t standard_map_size = sizeof(standard_name_map) / sizeof(standard_name_map[0]);
-        add_names( standard_name_map, standard_map_size, ds->traceheader_mapping_standard );
-        self->traceheader_mappings.insert(
-            self->traceheader_mappings.begin(), ds->traceheader_mapping_standard
-        );
+        segy_header_mapping standard = ds->traceheader_mapping_standard;
+        const size_t standard_map_size = sizeof( standard_name_map ) / sizeof( standard_name_map[0] );
+        add_names( standard_name_map, standard_map_size, standard );
+        self->traceheader_mappings.insert( self->traceheader_mappings.begin(), standard );
 
-        const size_t ext1_map_size = sizeof(ext1_name_map) / sizeof(ext1_name_map[0]);
-        add_names( ext1_name_map, ext1_map_size, ds->traceheader_mapping_extension1 );
-        self->traceheader_mappings.insert(
-            self->traceheader_mappings.begin() + 1, ds->traceheader_mapping_extension1
-        );
+        segy_header_mapping extension1 = ds->traceheader_mapping_extension1;
+        const size_t ext1_map_size = sizeof( ext1_name_map ) / sizeof( ext1_name_map[0] );
+        add_names( ext1_name_map, ext1_map_size, extension1 );
+        self->traceheader_mappings.insert( self->traceheader_mappings.begin() + 1, extension1 );
+
         return SEGY_OK;
     }
 
