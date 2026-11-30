@@ -2626,6 +2626,15 @@ def test_open_with_custom_mapping_duplicated_traceheader_names():
     gc.collect()
 
 
+def test_open_with_custom_mapping_header_names_differ_after_nul():
+    """Header names are 8-byte fields, not c-strings. Names which are equal
+    up to a NUL byte are different names and must not share one mapping."""
+    with pytest.raises(KeyError, match=r"traceheader mapping for '\s*PRIV' not found"):
+        segyio.open(testdata / "mapping-header-name-after-nul.sgy")
+    # assure memory is not double-freed
+    gc.collect()
+
+
 def test_open_with_custom_mapping_intersecting_entry_bytes():
     """Files where some entries are intersecting. While it is not directly
     forbidden, raise to mark files as problematic."""
