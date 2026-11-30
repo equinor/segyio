@@ -2838,12 +2838,17 @@ int reorder_traceheader_mappings(segyfd* self) {
         bool found = false;
         for (size_t i = 0; i < self->traceheader_mappings.size(); ++i) {
             const auto& mapping = self->traceheader_mappings[i];
-            if (std::strncmp(mapping.name, header_name.data(), 8) == 0) {
-                ordered_mappings.push_back(mapping);
-                used[i] = true;
-                found = true;
-                break;
+            // names are fixed 8-byte fields, not c-strings: compare all bytes
+            // so matching agrees with the duplicate check above
+            if( std::memcmp( mapping.name, header_name.data(), 8 ) != 0 ) continue;
+            if( used[i] ) {
+                ValueError( "trace header mapping matched more than once" );
+                return SEGY_INVALID_ARGS;
             }
+            ordered_mappings.push_back(mapping);
+            used[i] = true;
+            found = true;
+            break;
         }
         if (!found) {
             KeyError("traceheader mapping for '%8.8s' not found", header_name.data());
