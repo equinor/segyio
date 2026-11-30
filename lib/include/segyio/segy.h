@@ -610,14 +610,18 @@ int segy_field_forall( segy_datasource*,
                        void* buf );
 
 /*
- * exception: segy_trace_bsize computes the size of the traces in bytes. Cannot
- * fail. Equivalent to segy_trsize(SEGY_IBM_FLOAT_4_BYTE, samples);
+ * exception: segy_trace_bsize computes the size of the traces in bytes.
+ * Equivalent to segy_trsize(SEGY_IBM_FLOAT_4_BYTE, samples); returns a
+ * negative value if the size does not fit in an int.
+ *
+ * deprecated: segy_trsize should be used directly to avoid confusion
  */
 int segy_trace_bsize( int samples );
 /*
  * segy_trsize computes the size of a trace in bytes, determined by the trace
- * format. If format is unknown, invalid, or unsupported, this function returns
- * a negative value. If `samples` is zero or negative, the result is undefined.
+ * format. If format is unknown, invalid, or unsupported, or if `samples` is
+ * negative or the size does not fit in an int, this function returns a
+ * negative value.
  */
 int segy_trsize( int format, int samples );
 

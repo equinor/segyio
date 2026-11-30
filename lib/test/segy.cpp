@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iomanip>
 #include <memory>
+#include <climits>
 #include <limits>
 #include <vector>
 #include <array>
@@ -383,6 +384,17 @@ TEST_CASE_METHOD( smallbasic,
     Err err = segy_traces( fp, &traces );
     CHECK( err == Err::args() );
     CHECK( traces == input_traces );
+}
+
+TEST_CASE( "segy_trsize rejects sizes that overflow int",
+           "[c.segy]" ) {
+    CHECK( segy_trsize( SEGY_IBM_FLOAT_4_BYTE, 50 ) == 200 );
+    CHECK( segy_trsize( SEGY_IEEE_FLOAT_8_BYTE, INT_MAX / 8 ) == (INT_MAX / 8) * 8 );
+    CHECK( segy_trsize( SEGY_IEEE_FLOAT_8_BYTE, INT_MAX / 8 + 1 ) < 0 );
+    // 0x20000001 * 8 wraps to a small positive value in 32 bits
+    CHECK( segy_trsize( SEGY_IEEE_FLOAT_8_BYTE, 0x20000001 ) < 0 );
+    CHECK( segy_trsize( SEGY_IBM_FLOAT_4_BYTE, 0x40000001 ) < 0 );
+    CHECK( segy_trsize( SEGY_IBM_FLOAT_4_BYTE, -1 ) < 0 );
 }
 
 TEST_CASE_METHOD( smallbasic,

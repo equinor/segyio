@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -53,6 +54,7 @@ std::string segy_errstr( int err ) {
         case SEGY_INVALID_OFFSETS:     return "segyio.invalid.offsets";
         case SEGY_TRACE_SIZE_MISMATCH: return "segyio.trace.size.mismatch";
         case SEGY_INVALID_ARGS:        return "segyio.invalid.args";
+        case SEGY_TYPE_OVERFLOW:       return "segyio.type.overflow";
         case SEGY_MMAP_ERROR:          return "segyio.mmap.error";
         case SEGY_MMAP_INVALID:        return "segyio.mmap.invalid";
         case SEGY_READONLY:            return "segyio.readonly";
@@ -852,13 +854,16 @@ PyObject* segycreate( segyfd* self, PyObject* args, PyObject* kwargs ) {
     }
 
     int elemsize = segy_formatsize( format );
+    const int trace_bsize = segy_trsize( format, samples );
+    if( trace_bsize <= 0 )
+        return ValueError( "samples too large: trace size overflows" );
     ds->metadata.elemsize = elemsize;
 
     ds->metadata.format = format;
     ds->metadata.trace0 = SEGY_TEXT_HEADER_SIZE + SEGY_BINARY_HEADER_SIZE +
                           SEGY_TEXT_HEADER_SIZE * ext_headers;
     ds->metadata.samplecount = samples;
-    ds->metadata.trace_bsize = segy_trsize( format, samples );
+    ds->metadata.trace_bsize = trace_bsize;
     ds->metadata.traceheader_count = traceheader_count;
     ds->metadata.tracecount = tracecount;
 
@@ -1904,8 +1909,12 @@ PyObject* getline( segyfd* self, PyObject* args) {
                                   buffer.buf() );
     if( err ) return Error( err );
 
+    const long long line_elems = (long long)self->samplecount * line_length;
+    if( line_elems > INT_MAX )
+        return ValueError( "line too large" );
+
     segy_to_native( self->format,
-                    self->samplecount * line_length,
+                    static_cast<int>( line_elems ),
                     buffer.buf() );
 
     Py_INCREF( bufferobj );
@@ -1935,12 +1944,13 @@ PyObject* putline( segyfd* self, PyObject* args) {
 
     buffer_guard buffer( val, PyBUF_CONTIG );
 
-    if( self->trace_bsize * line_length > buffer.len() )
+    const long long line_elems = (long long)self->samplecount * line_length;
+    if( line_elems > INT_MAX || line_elems * self->elemsize > buffer.len() )
         return ValueError("line too short: expected %d elements, got %zd",
-                          self->samplecount * line_length,
+                          static_cast<int>( line_elems ),
                           buffer.len() / self->elemsize );
 
-    const int elems = line_length * self->samplecount;
+    const int elems = static_cast<int>( line_elems );
     segy_from_native( self->format, elems, buffer.buf() );
 
     int err = segy_write_line( ds, line_trace0,

@@ -1117,10 +1117,13 @@ int segy_collect_metadata(
     ds->metadata.trace0 = trace0;
 
     ds->metadata.samplecount = segy_samples( binheader );
-    ds->metadata.trace_bsize = ds->metadata.samplecount * ds->metadata.elemsize;
-    if( ds->metadata.trace_bsize <= 0 ) {
+    // 64-bit product, so a wrapped result can never pass as a valid size
+    const long long trace_bsize =
+        (long long)ds->metadata.samplecount * ds->metadata.elemsize;
+    if( ds->metadata.samplecount <= 0 || trace_bsize <= 0 || trace_bsize > INT_MAX ) {
         return SEGY_TYPE_OVERFLOW;
     }
+    ds->metadata.trace_bsize = (int)trace_bsize;
 
     int traceheader_count;
     err = segy_traceheaders( binheader, &traceheader_count );
@@ -1851,8 +1854,10 @@ int segy_trace_bsize( int samples ) {
 
 int segy_trsize( int format, int samples ) {
     const int elemsize = segy_formatsize( format );
-    if( elemsize < 0 ) return -1;
-    return samples * elemsize;
+    if( elemsize < 0 || samples < 0 ) return -1;
+    const long long size = (long long)samples * elemsize;
+    if( size > INT_MAX ) return -1;
+    return (int)size;
 }
 
 int segy_trace0(
@@ -2672,7 +2677,8 @@ static inline int subtr_seek( segy_datasource* ds,
     const int min = start < stop ? start : stop + 1;
     assert( start >= 0 );
     assert( stop >= -1 );
-    assert( abs(stop - start) * elemsize <= ds->metadata.trace_bsize );
+    if( (long long)abs( stop - start ) * elemsize > ds->metadata.trace_bsize )
+        return SEGY_INVALID_ARGS;
 
     // skip the traceheaders and skip everything before min
     return seek_traceheader_offset(
