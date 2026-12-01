@@ -2590,6 +2590,14 @@ def test_open_with_custom_mapping_byte_value_out_of_bounds():
     with pytest.raises(ValueError, match=bounds_error):
         segyio.open(testdata / 'mapping-byte-size-scale6-overflow.sgy')
 
+    # byte + size overflows int
+    with pytest.raises(ValueError, match=bounds_error):
+        segyio.open(testdata / 'mapping-invalid-byte-value-int-max.sgy')
+
+    # byte does not fit into int and must not be truncated to a valid value
+    with pytest.raises(ValueError, match=bounds_error):
+        segyio.open(testdata / 'mapping-invalid-byte-value-over-int.sgy')
+
     with pytest.raises(ValueError, match=r"offset 239, size 4\) out of range"):
         segyio.open(testdata / 'mapping-default.sgy', iline=239)
 

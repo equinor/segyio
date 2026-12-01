@@ -119,7 +119,9 @@ Files are created manually.
 | mapping-intersecting-entries.sgy         | Entities occupy the same space.                               |
 | mapping-intersecting-scale6.sgy          | Entry starts where scale 6 exponent already lies.             |
 | mapping-invalid-byte-value.sgy           | 'byte' has an unexpected string value.                        |
+| mapping-invalid-byte-value-int-max.sgy   | 'byte' is INT_MAX, so byte + size overflows a 32-bit int.     |
 | mapping-invalid-byte-value-negative.sgy  | 'byte' has an unexpected negative value.                      |
+| mapping-invalid-byte-value-over-int.sgy  | 'byte' is 2^32 + 5, which truncates to the free byte 5.       |
 | mapping-invalid-root.sgy                 | Root does not define standard header layout.                  |
 | mapping-invalid-type-value.sgy           | 'type' has an unknown value.                                  |
 | mapping-minimal.sgy                      | File with minimal number of defined fields segyio can open.   |
