@@ -2971,7 +2971,10 @@ int _mark_offset_occupied(
     int field_size,
     bool only_check = false
 ) {
-    if( offset < 0 || offset + field_size > SEGY_TRACE_HEADER_SIZE ) {
+    if( field_size <= 0 ) return SEGY_INVALID_ARGS;
+
+    // written without offset + field_size, which could overflow
+    if( offset < 0 || offset > SEGY_TRACE_HEADER_SIZE - field_size ) {
         PyErr_Format(
             PyExc_ValueError,
             "xml layout: bytes [%d, %d] are out of [1, 240] bounds",
@@ -3098,8 +3101,25 @@ int parse_py_TraceHeaderLayoutEntry_list( PyObject* entries, segy_header_mapping
             return SEGY_INVALID_ARGS;
         }
 
+        // validate as long, before narrowing to int or doing any arithmetic
+        const long byte_long = PyLong_AsLong( byte_obj );
+        const bool byte_failed = byte_long == -1 && PyErr_Occurred();
+        if( byte_failed || byte_long < 1 || byte_long > SEGY_TRACE_HEADER_SIZE ) {
+            PyErr_Clear();
+            PyErr_Format(
+                PyExc_ValueError,
+                "xml layout: bytes starting at %S are out of [1, 240] bounds",
+                byte_obj
+            );
+            Py_DECREF( name_obj );
+            Py_DECREF( byte_obj );
+            Py_DECREF( type_obj );
+            Py_DECREF( zero_obj );
+            return SEGY_INVALID_ARGS;
+        }
+
         std::string spec_entry_name( PyUnicode_AsUTF8( name_obj ) );
-        int byte = (int)PyLong_AsLong( byte_obj );
+        const int byte = static_cast<int>( byte_long );
         std::string spec_entry_type( PyUnicode_AsUTF8( type_obj ) );
         bool requires_nonzero_value = PyObject_IsTrue( zero_obj );
 
