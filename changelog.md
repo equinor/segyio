@@ -1,3 +1,9 @@
+# 1.9.16
+* Fail on unsupported 8-byte formats in segyio.tools.native
+* Guard against too high number of samples
+* Return an empty array (generator of empty arrays) for calls like
+  f.trace[0,5:2] instead of raising.
+
 # 2.0.0-alpha.2
 * Distribution of wheels for Python 3.15.
 * Support for python 3.10 has been dropped, as it is EOL.
