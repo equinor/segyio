@@ -688,11 +688,14 @@ int segy_set_bfield( char* binheader, int field, int val ) {
     return set_field( binheader, bfield_size, field, val );
 }
 
-static int slicelength( int start, int stop, int step ) {
-    if( step == 0 ) return 0;
+static bool slice_empty( int start, int stop, int step ) {
+    return step == 0
+        || ( step < 0 && stop >= start )
+        || ( step > 0 && start >= stop );
+}
 
-    if( ( step < 0 && stop >= start ) ||
-        ( step > 0 && start >= stop ) ) return 0;
+static int slicelength( int start, int stop, int step ) {
+    if( slice_empty( start, stop, step ) ) return 0;
 
     if( step < 0 ) return (stop - start + 1) / step + 1;
 
@@ -1739,6 +1742,24 @@ int segy_crossline_indices( segy_file* fp,
     return SEGY_INVALID_SORTING;
 }
 
+/*
+ * Validate that the element range described by start/stop lies within a
+ * trace of trace_bsize bytes, and return the number of elements it spans.
+ * Arithmetic is done in long long so hostile start/stop values are rejected
+ * before any int or long expression can overflow. Returns -1 when invalid.
+ */
+static int subtr_elems( int start, int stop, int elemsize, int trace_bsize ) {
+    const long long samples = trace_bsize / elemsize;
+
+    /* smallest and largest element index the slice touches, both inclusive */
+    const long long min_index = start < stop ? start : (long long)stop + 1;
+    const long long max_index = start < stop ? (long long)stop - 1 : start;
+
+    if( min_index < 0 ) return -1;
+    if( max_index >= samples ) return -1;
+    return (int)(max_index - min_index + 1);
+}
+
 static inline int subtr_seek( segy_file* fp,
                               int traceno,
                               int start,
@@ -1746,15 +1767,8 @@ static inline int subtr_seek( segy_file* fp,
                               int elemsize,
                               long trace0,
                               int trace_bsize ) {
-    /*
-     * Optimistically assume that indices are correct by the time they're given
-     * to subtr_seek.
-     */
+    /* indices should be validated by subtr_elems before reaching this point */
     const int min = start < stop ? start : stop + 1;
-    assert( start >= 0 );
-    assert( stop >= -1 );
-    if( (long long)abs( stop - start ) * elemsize > trace_bsize )
-        return SEGY_INVALID_ARGS;
 
     // skip the trace header and skip everything before min
     trace0 += ((long)min * elemsize) + SEGY_TRACE_HEADER_SIZE;
@@ -1854,11 +1868,11 @@ int segy_readsubtr( segy_file* fp,
                     long trace0,
                     int trace_bsize ) {
 
-    const int slicelen = slicelength( start, stop, step );
-    if( slicelen == 0 ) return SEGY_OK;
+    if( slice_empty( start, stop, step ) ) return SEGY_OK;
 
-    const int elems = abs( stop - start );
     const int elemsize = fp->elemsize;
+    const int elems = subtr_elems( start, stop, elemsize, trace_bsize );
+    if( elems < 0 ) return SEGY_INVALID_ARGS;
     const size_t read_len = (size_t)elemsize * elems;
 
     int err = subtr_seek( fp, traceno, start, stop, elemsize, trace0, trace_bsize );
@@ -1887,6 +1901,8 @@ int segy_readsubtr( segy_file* fp,
         return SEGY_OK;
     }
 
+    const int slicelen = slicelength( start, stop, step );
+
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
     const size_t start_offset = (size_t)elemsize * start_index;
@@ -1894,7 +1910,6 @@ int segy_readsubtr( segy_file* fp,
     // step is the distance between elems to read, but now we're counting bytes
     step *= elemsize;
     char* dst = (char*)buf;
-
 
     if( fp->addr ) {
         const char* cur = (char*)fp->cur + start_offset;
@@ -2008,11 +2023,11 @@ int segy_writesubtr( segy_file* fp,
 
     if( !fp->writable ) return SEGY_READONLY;
 
-    int slicelen = slicelength( start, stop, step );
-    if( slicelen == 0 ) return SEGY_OK;
+    if( slice_empty( start, stop, step ) ) return SEGY_OK;
 
-    const int elems = abs( stop - start );
     const int elemsize = fp->elemsize;
+    const int elems = subtr_elems( start, stop, elemsize, trace_bsize );
+    if( elems < 0 ) return SEGY_INVALID_ARGS;
     const size_t write_len = (size_t)elemsize * elems;
 
     int err = subtr_seek( fp, traceno, start, stop, elemsize, trace0, trace_bsize );
@@ -2062,6 +2077,8 @@ int segy_writesubtr( segy_file* fp,
         if( writec != elems ) return SEGY_FWRITE_ERROR;
         return SEGY_OK;
     }
+
+    int slicelen = slicelength( start, stop, step );
 
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
