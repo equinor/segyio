@@ -994,6 +994,65 @@ TEST_CASE_METHOD( smallstep,
     CHECK( xs.size() == 0 );
 }
 
+TEST_CASE_METHOD( smallstep,
+                  "read subtrace with start that overflows stop - start",
+                  "[c.segy]" ) {
+    const int start = INT_MAX;
+    const int stop  = -1;
+    const int step  = -1;
+    std::vector< float > xs( 1 );
+
+    Err err = segy_readsubtr( fp,
+                              traceno,
+                              start,
+                              stop,
+                              step,
+                              xs.data(),
+                              nullptr );
+
+    CHECK( err == Err::args() );
+}
+
+TEST_CASE_METHOD( smallstep,
+                  "read subtrace with negative start is rejected",
+                  "[c.segy]" ) {
+    const int start = -2;
+    const int stop  = 5;
+    const int step  = 1;
+    std::vector< float > xs( 7 );
+
+    Err err = segy_readsubtr( fp,
+                              traceno,
+                              start,
+                              stop,
+                              step,
+                              xs.data(),
+                              nullptr );
+
+    CHECK( err == Err::args() );
+}
+
+TEST_CASE_METHOD( smallstep,
+                  "read subtrace past end of trace is rejected",
+                  "[c.segy]" ) {
+    // 50 samples per trace, so [48, 52) runs two elements into the next trace
+    const int start = 48;
+    const int stop  = 52;
+    const int step  = 1;
+    std::vector< float > xs( 4 );
+
+    Err err = segy_readsubtr( fp,
+                              traceno,
+                              start,
+                              stop,
+                              step,
+                              xs.data(),
+                              nullptr );
+
+    CHECK( err == Err::args() );
+}
+
+
 TEST_CASE_METHOD( smallcube,
                   "reading the first inline gives correct values",
                   "[c.segy]" ) {
@@ -1210,6 +1269,55 @@ TEST_CASE_METHOD( (writesubtr< 2, 8, -1 >),
                                rangebuf );
 
     CHECK( success( err ) );
+}
+
+TEST_CASE_METHOD( (writesubtr< INT_MAX, -1, -1 >),
+                  "write subtrace with start that overflows stop - start",
+                  "[c.segy]" ) {
+    std::vector< float > out = { 1.0 };
+    segy_from_native( format, out.size(), out.data() );
+
+    Err err = segy_writesubtr( fp, traceno,
+                                   start,
+                                   stop,
+                                   step,
+                                   out.data(),
+                                   rangebuf );
+
+    CHECK( err == Err::args() );
+}
+
+TEST_CASE_METHOD( (writesubtr< -2, 5, 1 >),
+                  "write subtrace with negative start is rejected",
+                  "[c.segy]" ) {
+    std::vector< float > out = { 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0 };
+    segy_from_native( format, out.size(), out.data() );
+
+    Err err = segy_writesubtr( fp, traceno,
+                                   start,
+                                   stop,
+                                   step,
+                                   out.data(),
+                                   rangebuf );
+
+    CHECK( err == Err::args() );
+}
+
+TEST_CASE_METHOD( (writesubtr< 48, 52, 1 >),
+                  "write subtrace past end of trace is rejected",
+                  "[c.segy]" ) {
+    // 50 samples per trace, so [48, 52) would run into the next trace header
+    std::vector< float > out = { 1.0, 2.0, 3.0, 4.0 };
+    segy_from_native( format, out.size(), out.data() );
+
+    Err err = segy_writesubtr( fp, traceno,
+                                   start,
+                                   stop,
+                                   step,
+                                   out.data(),
+                                   rangebuf );
+
+    CHECK( err == Err::args() );
 }
 
 TEST_CASE_METHOD( smallfields,
@@ -1858,6 +1966,7 @@ SCENARIO( "reading a 2-byte int file", "[c.segy][2-byte]" ) {
         auto fp = ufp.get();
         fp->metadata.trace0 = trace0;
         fp->metadata.trace_bsize = trace_bsize;
+        fp->metadata.samplecount = samples;
         /*
          * explicitly zero this buffer - if segy_collect_metadata is called then
          * this function should read 2 bytes, but now 4 is read instead.

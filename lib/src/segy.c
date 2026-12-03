@@ -1539,11 +1539,14 @@ int segy_set_binfield_int( char* header,
     return set_field_int( header, binheader_map, mapsize, offset, val );
 }
 
-static int slicelength( int start, int stop, int step ) {
-    if( step == 0 ) return 0;
+static bool slice_empty( int start, int stop, int step ) {
+    return step == 0
+        || ( step < 0 && stop >= start )
+        || ( step > 0 && start >= stop );
+}
 
-    if( ( step < 0 && stop >= start ) ||
-        ( step > 0 && start >= stop ) ) return 0;
+static int slicelength( int start, int stop, int step ) {
+    if( slice_empty( start, stop, step ) ) return 0;
 
     if( step < 0 ) return (stop - start + 1) / step + 1;
 
@@ -2665,20 +2668,31 @@ int segy_crossline_indices( segy_datasource* ds,
     return SEGY_INVALID_SORTING;
 }
 
+/*
+ * Validate that the slice [start, stop) lies within a trace of samplecount
+ * elements, and return the number of elements it spans. stop is exclusive in
+ * both directions. Arithmetic is done in long long so hostile start/stop
+ * values are rejected before any int expression can overflow. Returns -1
+ * when invalid.
+ */
+static int subtr_elems( int start, int stop, int samplecount ) {
+    /* smallest and largest element index the slice touches, both inclusive */
+    const long long min_index = start < stop ? start : (long long)stop + 1;
+    const long long max_index = start < stop ? (long long)stop - 1 : start;
+
+    if( min_index < 0 ) return -1;
+    if( max_index >= samplecount ) return -1;
+    return (int)(max_index - min_index + 1);
+}
+
+
 static inline int subtr_seek( segy_datasource* ds,
                               int traceno,
                               int start,
                               int stop,
                               int elemsize ) {
-    /*
-     * Optimistically assume that indices are correct by the time they're given
-     * to subtr_seek.
-     */
+    /* indices should be validated by subtr_elems before reaching this point */
     const int min = start < stop ? start : stop + 1;
-    assert( start >= 0 );
-    assert( stop >= -1 );
-    if( (long long)abs( stop - start ) * elemsize > ds->metadata.trace_bsize )
-        return SEGY_INVALID_ARGS;
 
     // skip the traceheaders and skip everything before min
     return seek_traceheader_offset(
@@ -2769,11 +2783,11 @@ int segy_readsubtr( segy_datasource* ds,
                     void* buf,
                     void* rangebuf ) {
 
-    const int slicelen = slicelength( start, stop, step );
-    if( slicelen == 0 ) return SEGY_OK;
+    if( slice_empty( start, stop, step ) ) return SEGY_OK;
 
-    const int elems = abs( stop - start );
     const int elemsize = ds->metadata.elemsize;
+    const int elems = subtr_elems( start, stop, ds->metadata.samplecount );
+    if( elems < 0 ) return SEGY_INVALID_ARGS;
     const size_t read_len = (size_t)elemsize * elems;
     bool lsb = ds->metadata.endianness == SEGY_LSB;
 
@@ -2796,6 +2810,8 @@ int segy_readsubtr( segy_datasource* ds,
 
         return SEGY_OK;
     }
+
+    const int slicelen = slicelength( start, stop, step );
 
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
@@ -2888,11 +2904,11 @@ int segy_writesubtr( segy_datasource* ds,
 
     if( !ds->writable ) return SEGY_READONLY;
 
-    int slicelen = slicelength( start, stop, step );
-    if( slicelen == 0 ) return SEGY_OK;
+    if( slice_empty( start, stop, step ) ) return SEGY_OK;
 
-    const int elems = abs( stop - start );
     const int elemsize = ds->metadata.elemsize;
+    const int elems = subtr_elems( start, stop, ds->metadata.samplecount );
+    if( elems < 0 ) return SEGY_INVALID_ARGS;
     const size_t write_len = (size_t)elemsize * elems;
     bool lsb = ds->metadata.endianness == SEGY_LSB;
 
@@ -2934,6 +2950,8 @@ int segy_writesubtr( segy_datasource* ds,
         if( err != 0 ) return SEGY_DS_WRITE_ERROR;
         return SEGY_OK;
     }
+
+    int slicelen = slicelength( start, stop, step );
 
     // step != 1, i.e. do strided reads
     int start_index = start < stop ? 0 : elems - 1;
