@@ -35,14 +35,19 @@ def test_reading_past_4GB():
             assert np.array_equal(f.trace[trace_count - 1], last_trace)
 
 
-@pytest.mark.parametrize("fmt, dtype, ext_samples", [
+@pytest.mark.parametrize("fmt, dtype, ext_samples, traces", [
     # 1073741764 * 4 = 2^32 - 240, which is -240 if the int32 product wraps
-    (segyio.SegySampleFormat.IBM_FLOAT_4_BYTE, np.float32, 1073741764),
+    (segyio.SegySampleFormat.IBM_FLOAT_4_BYTE, np.float32, 1073741764, 1),
+    # same, but the size of all traces is divisible by 239, which is the trace
+    # size (header included) if the size is taken to be -1
+    (segyio.SegySampleFormat.IBM_FLOAT_4_BYTE, np.float32, 1073741764, 239),
     # 536870913 * 8 = 2^32 + 8, which is 8 if the int32 product wraps. That
     # is a valid size, and matches the one sample the file really has
-    (segyio.SegySampleFormat.IEEE_FLOAT_8_BYTE, np.float64, 536870913),
+    (segyio.SegySampleFormat.IEEE_FLOAT_8_BYTE, np.float64, 536870913, 1),
+    # the size overflows for 8-byte samples, but would fit for 4-byte samples
+    (segyio.SegySampleFormat.IEEE_FLOAT_8_BYTE, np.float64, 300000000, 1),
 ])
-def test_overflow_on_open(tmp_path, fmt, dtype, ext_samples):
+def test_overflow_on_open(tmp_path, fmt, dtype, ext_samples, traces):
     """Test that opening a file where the trace size (samples * elemsize)
     does not fit in an int32 fails gracefully.
     Creates a file with:
@@ -55,13 +60,14 @@ def test_overflow_on_open(tmp_path, fmt, dtype, ext_samples):
     spec = segyio.spec()
     spec.format = fmt
     spec.samples = range(1)
-    spec.tracecount = 1
+    spec.tracecount = traces
 
     with segyio.create(str(temp_path), spec) as f:
-        f.trace[0] = np.array([0.0], dtype=dtype)
+        for i in range(traces):
+            f.trace[i] = np.array([0.0], dtype=dtype)
 
         f.bin[segyio.BinField.Samples] = 0
         f.bin[segyio.BinField.ExtSamples] = ext_samples
 
-    with pytest.raises(RuntimeError, match="trace count inconsistent with file size"):
+    with pytest.raises(RuntimeError, match="trace size overflows"):
         segyio.open(str(temp_path), ignore_geometry=True)

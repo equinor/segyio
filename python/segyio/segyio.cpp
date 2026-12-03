@@ -318,8 +318,18 @@ PyObject* segyopen( segyiofd* self ) {
     const int format = segy_format( binary );
     int trace_bsize = segy_trsize( format, samplecount );
 
+    /*
+     * segy_trsize fails both when the format is unknown and when the size does
+     * not fit in an int. Only the first is a reason to fall back.
+     */
+    const bool known_format = segy_trsize( format, 1 ) > 0;
+    if( trace_bsize < 0 && known_format )
+        return RuntimeError( "trace size overflows: too many samples per trace" );
+
     /* fall back to assuming 4-byte ibm float if the format field is rubbish */
     if( trace_bsize < 0 ) trace_bsize = segy_trace_bsize( samplecount );
+    if( trace_bsize < 0 )
+        return RuntimeError( "trace size overflows: too many samples per trace" );
 
     /*
      * if set_format errors, it's because the format-field in the binary header
