@@ -1,3 +1,11 @@
+# 2.0.0-alpha.3
+* Add more guards against malformed custom layouts (e.g. duplicate entry bytes,
+  traceheader names or unreasonable number of extensions)
+* Extend supported formats in segyio.tools.native
+* Guard against too high number of samples
+* Return an empty array (generator of empty arrays) for calls like
+  f.trace[0,5:2] instead of raising.
+
 # 1.9.16
 * Fail on unsupported 8-byte formats in segyio.tools.native
 * Guard against too high number of samples
