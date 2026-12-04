@@ -756,6 +756,9 @@ int segy_field_forall( segy_file* fp,
     // size
     const int word_size = field_size[field];
 
+    if( slice_empty( start, stop, step ) ) return SEGY_OK;
+    if( start < 0 || start == INT_MAX || stop < -1 ) return SEGY_INVALID_ARGS;
+
     int slicelen = slicelength( start, stop, step );
 
     // check *once* that we don't look past the end-of-file
