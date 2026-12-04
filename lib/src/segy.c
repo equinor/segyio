@@ -1644,6 +1644,9 @@ int segy_field_forall( segy_datasource* ds,
     err = segy_get_tracefield( header, offset_map, field, &fd );
     if( err != SEGY_OK ) return SEGY_INVALID_ARGS;
 
+    if( slice_empty( start, stop, step ) ) return SEGY_OK;
+    if( start < 0 || start == INT_MAX || stop < -1 ) return SEGY_INVALID_ARGS;
+
     int slicelen = slicelength( start, stop, step );
     int datatype = entry_type_to_datatype_map[fd.entry_type];
     int elemsize = segy_formatsize( datatype );
