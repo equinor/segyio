@@ -86,13 +86,13 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt
 
-      - name: Build segyio with ASAN
+      - name: Build segyio with ASAN/UBSAN
         run: |
           cmake -S . -B build           \
           -DCMAKE_BUILD_TYPE=Debug      \
-          -DCMAKE_C_FLAGS_DEBUG="-g -O1 -fsanitize=address -fno-omit-frame-pointer"   \
-          -DCMAKE_CXX_FLAGS_DEBUG="-g -O1 -fsanitize=address -fno-omit-frame-pointer" \
-          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" \
+          -DCMAKE_C_FLAGS_DEBUG="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"   \
+          -DCMAKE_CXX_FLAGS_DEBUG="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" \
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
           -DBUILD_SHARED_LIBS=ON        \
           -DBUILD_PYTHON=ON \
           -DBUILD_TESTING=ON
