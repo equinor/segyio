@@ -838,6 +838,8 @@ class Attributes(Sequence):
             xs = np.asarray(i, dtype = self.dtype)
             xs = xs.astype(dtype = self.dtype, order = 'C', copy = False)
             attrs = np.empty(len(xs), dtype = self.dtype)
+            if len(xs) and (xs.min() < 0 or xs.max() >= self.tracecount):
+                raise IndexError('trace index out of range')
             return self.filehandle.field_foreach(attrs, xs, self.field)
 
         except TypeError:
