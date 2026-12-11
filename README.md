@@ -161,7 +161,7 @@ import numpy as np
 
 This tutorial assumes you're familiar with Python and numpy. For a refresh,
 check out the [python tutorial](https://docs.python.org/3/tutorial/) and [numpy
-quickstart](https://docs.scipy.org/doc/numpy-dev/user/quickstart.html)
+quickstart](https://numpy.org/devdocs/user/quickstart.html)
 
 ### Basics ###
 
