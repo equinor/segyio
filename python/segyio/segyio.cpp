@@ -2662,6 +2662,9 @@ int overwrite_field_offset(
     return SEGY_OK;
 }
 
+template <typename Allocate>
+int parse_layout_xml_into( const char* xml, size_t xml_size, Allocate allocate );
+
 int initialize_traceheader_mappings(
     segyfd* self,
     std::vector<char>& layout_stanza_data
@@ -2712,19 +2715,18 @@ int initialize_traceheader_mappings(
         return SEGY_OK;
     }
 
-    segy_header_mapping* mappings = nullptr;
-    size_t mappings_length = 0;
-    int err = segy_parse_layout_xml(
+    std::vector<segy_header_mapping> mappings;
+    int err = parse_layout_xml_into(
         layout_stanza_data.data(),
         layout_stanza_data.size(),
-        &mappings,
-        &mappings_length
+        [&mappings]( size_t count ) {
+            mappings.resize( count );
+            return mappings.data();
+        }
     );
     if( err != SEGY_OK ) return err;
 
-    self->traceheader_mappings =
-        std::vector<segy_header_mapping>( mappings, mappings + mappings_length );
-    delete[] mappings;
+    self->traceheader_mappings.swap( mappings );
 
     int standard_index = -1;
     int extension1_index = -1;
@@ -3197,11 +3199,11 @@ int parse_py_traceheader_layout_dict(
     return SEGY_OK;
 }
 
-extern "C" int segy_parse_layout_xml(
+template <typename Allocate>
+int parse_layout_xml_into(
     const char* xml,
     size_t xml_size,
-    segy_header_mapping** mappings,
-    size_t* mappings_length
+    Allocate allocate
 ) {
 
     PyObject* module = PyImport_ImportModule( "segyio.utils" );
@@ -3241,26 +3243,33 @@ extern "C" int segy_parse_layout_xml(
         return SEGY_INVALID_ARGS;
     }
 
-    Py_ssize_t headers_number = PyDict_Size( headers );
-    *mappings_length = static_cast<size_t>( headers_number );
-    *mappings = new segy_header_mapping[*mappings_length]();
-    if( !*mappings ) {
-        return SEGY_MEMORY_ERROR;
-    }
-
-    const int err = parse_py_traceheader_layout_dict( headers, *mappings );
+    size_t count = static_cast<size_t>( PyDict_Size( headers ) );
+    segy_header_mapping* mappings = allocate( count );
+    const int err = parse_py_traceheader_layout_dict( headers, mappings );
     Py_DECREF( headers );
+    if( err != SEGY_OK ) free_header_mappings_names( mappings, count );
+    return err;
+}
+
+extern "C" int segy_parse_layout_xml(
+    const char* xml,
+    size_t xml_size,
+    segy_header_mapping** mappings,
+    size_t* mappings_length
+) {
+    segy_header_mapping* parsed = nullptr;
+    size_t parsed_count = 0;
+    int err = parse_layout_xml_into( xml, xml_size, [&]( size_t count ) {
+        parsed_count = count;
+        parsed = new segy_header_mapping[count]();
+        return parsed;
+    } );
     if( err != SEGY_OK ) {
-        if( *mappings ) {
-            free_header_mappings_names( *mappings, *mappings_length );
-            delete[] *mappings;
-        }
-        if( PyErr_Occurred() ) {
-            return err;
-        }
+        delete[] parsed;
         return err;
     }
-
+    *mappings = parsed;
+    *mappings_length = parsed_count;
     return SEGY_OK;
 }
 
