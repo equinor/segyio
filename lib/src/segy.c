@@ -159,8 +159,8 @@ static uint64_t be64toh( uint64_t v ) {
 #endif
 }
 
-#define IEEEMAX 0x7FFFFFFF
-#define IEMAXIB 0x611FFFFF
+#define IEEEMAX 0x7F800000
+#define IEMAXIB 0x610FFFFF
 #define IEMINIB 0x21200000
 
 static inline void ibm_native( void* buf ) {
