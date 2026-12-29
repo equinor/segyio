@@ -1992,6 +1992,42 @@ def test_create_write_lines(tmpdir):
         assert 8.043 == approx(f.iline[8][4][3], abs=1e-4)
 
 
+@pytest.mark.parametrize('first_i, first_x', [(0, 0), (2, 3)])
+def test_copy_sub_cube(tmp_path, monkeypatch, first_i, first_x):
+    """The example keeps each trace with its header, even away from the origin."""
+    import runpy
+    import sys
+    from pathlib import Path
+
+    example = Path(__file__).parents[1] / 'examples' / 'copy-sub-cube.py'
+    if not example.exists():
+        pytest.skip('examples are not installed with wheels')
+
+    source = testdata / 'f3.sgy'
+    output = tmp_path / 'subcube.sgy'
+    args = [str(example), str(source), str(output)]
+    if first_i or first_x:
+        args.extend([str(first_i), str(first_x)])
+    monkeypatch.setattr(sys, 'argv', args)
+    runpy.run_path(str(example), run_name='__main__')
+
+    with segyio.open(source) as src, segyio.open(output) as dst:
+        npt.assert_array_equal(dst.ilines, src.ilines[first_i:first_i + 5])
+        npt.assert_array_equal(dst.xlines, src.xlines[first_x:first_x + 5])
+        npt.assert_array_equal(dst.samples, src.samples[:50])
+        assert dst.bin[BinField.Samples] == 50
+        assert dst.tracecount == 25
+        for i in range(5):
+            for j in range(5):
+                old = (i + first_i) * len(src.xlines) + j + first_x
+                new = i * 5 + j
+                npt.assert_array_equal(dst.trace[new], src.trace[old][:50])
+                assert dst.header[new][TraceField.TRACE_SAMPLE_COUNT] == 50
+                for key in (TraceField.CDP_X, TraceField.CDP_Y,
+                            TraceField.SourceGroupScalar):
+                    assert dst.header[new][key] == src.header[old][key]
+
+
 def test_create_sgy_skip_lines(tmpdir):
     mklines(tmpdir / "lines.sgy")
 

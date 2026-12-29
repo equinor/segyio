@@ -145,7 +145,11 @@ def create(filename, spec, layout_xml = None):
     ...     pass
     ...
 
-    Copy a file, but shorten all traces by 50 samples:
+    Copy a file, but shorten all traces by 50 samples. For these examples,
+    use a post-stack file with more than 50 samples per trace, standard headers
+    and a 16-bit sample count. Copying headers restores the old length, so
+    update the current count in both the binary and trace headers. Leave
+    the original acquisition count unchanged.
 
     >>> with segyio.open(srcpath) as src:
     ...     spec = segyio.spec()
@@ -153,13 +157,15 @@ def create(filename, spec, layout_xml = None):
     ...     spec.format = src.format
     ...     spec.samples = src.samples[:len(src.samples) - 50]
     ...     spec.ilines = src.ilines
-    ...     spec.xline = src.xlines
+    ...     spec.xlines = src.xlines
     ...     with segyio.create(dstpath, spec) as dst:
     ...         dst.text[0] = src.text[0]
     ...         dst.bin = src.bin
+    ...         dst.bin[segyio.BinField.Samples] = len(spec.samples)
     ...         # this is writing a sparse file, which might be slow on some
     ...         # systems
     ...         dst.header = src.header
+    ...         dst.header = {segyio.TraceField.TRACE_SAMPLE_COUNT: len(spec.samples)}
     ...         dst.trace = src.trace
 
      Copy a file, but shift samples time by 50:
@@ -185,7 +191,9 @@ def create(filename, spec, layout_xml = None):
     ...     with segyio.create(dstpath, spec) as dst:
     ...         dst.text[0] = src.text[0]
     ...         dst.bin = src.bin
+    ...         dst.bin[segyio.BinField.Samples] = len(spec.samples)
     ...         dst.header = src.header
+    ...         dst.header = {segyio.TraceField.TRACE_SAMPLE_COUNT: len(spec.samples)}
     ...         dst.trace = src.trace
     """
     return _create(FileDatasourceDescriptor(filename, "w+"), spec, layout_xml)
