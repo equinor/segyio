@@ -1799,6 +1799,28 @@ def test_create_sgy_truncate(small):
     assert filecmp.cmp(orig, trunc)
 
 
+@pytest.mark.parametrize('step, expected', [
+    (20.0 * 1e-6, 20),  # 19.999999999999996 after conversion to microseconds
+    (0.002, 2000),
+    (20.75e-6, 20),  # preserve truncation for fractional microseconds
+])
+def test_create_sample_interval(tmp_path, step, expected):
+    path = tmp_path / 'interval.sgy'
+    spec = segyio.spec()
+    spec.format = segyio.SegySampleFormat.IEEE_FLOAT_4_BYTE
+    spec.tracecount = 1
+    spec.samples = np.arange(64) * step * 1000
+
+    with segyio.create(path, spec) as dst:
+        dst.header[0] = {TraceField.TRACE_SAMPLE_COUNT: len(spec.samples)}
+        dst.trace[0] = np.zeros(len(spec.samples), dtype=np.float32)
+
+    with segyio.open(path, ignore_geometry=True) as src:
+        assert src.bin[BinField.Interval] == expected
+        assert src.bin[BinField.IntervalOriginal] == expected
+        npt.assert_allclose(src.samples, np.arange(64) * expected / 1000)
+
+
 def test_create_sgy_shorter_traces(small):
     orig = str(small.dirname + '/small.sgy')
     fresh = str(small.dirname + '/small_created_shorter.sgy')
