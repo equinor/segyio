@@ -1799,6 +1799,37 @@ def test_create_sgy_truncate(small):
     assert filecmp.cmp(orig, trunc)
 
 
+@pytest.mark.parametrize('mode', ['iline', 'xline'])
+def test_copy_lines_shorter_traces(small, mode):
+    orig = str(small.dirname + '/small.sgy')
+    fresh = str(small.dirname + '/small_lines_shorter.sgy')
+    with segyio.open(orig) as src:
+        spec = segyio.tools.metadata(src)
+        spec.samples = src.samples[:20]
+        expected = src.trace.raw[:][:, :20]
+
+        with segyio.create(fresh, spec) as dst:
+            dst.header = src.header
+            setattr(dst, mode, getattr(src, mode))
+            assert np.array_equal(dst.trace.raw[:], expected)
+
+            # one line at a time
+            dst.trace = np.zeros_like(expected)
+            for line in getattr(src, mode).keys():
+                getattr(dst, mode)[line] = getattr(src, mode)[line]
+            assert np.array_equal(dst.trace.raw[:], expected)
+
+            # nested lists, and arrays with the right size but another shape
+            dst.trace = np.zeros_like(expected)
+            for line in getattr(src, mode).keys():
+                getattr(dst, mode)[line] = getattr(src, mode)[line].tolist()
+            assert np.array_equal(dst.trace.raw[:], expected)
+
+            for line in getattr(src, mode).keys():
+                getattr(dst, mode)[line] = getattr(dst, mode)[line].reshape(1, -1)
+            assert np.array_equal(dst.trace.raw[:], expected)
+
+
 def test_create_sgy_shorter_traces(small):
     orig = str(small.dirname + '/small.sgy')
     fresh = str(small.dirname + '/small_created_shorter.sgy')
