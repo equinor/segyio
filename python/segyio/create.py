@@ -1,4 +1,5 @@
 import datetime
+import math
 import numpy
 import segyio
 
@@ -105,7 +106,9 @@ def create(filename, spec, layout_xml = None):
 
         iline   : int or segyio.BinField
         xline   : int or segyio.BinField
-        samples : array of int
+        samples : array of sample positions in milliseconds
+            Use a spacing of whole microseconds for the binary header.
+            For example, 0.02 milliseconds gives an interval of 20 microseconds.
         format  : { 1, 5 }
             1 = IBM float, 5 = IEEE float
 
@@ -279,7 +282,11 @@ def _create(datasource_descriptor, spec, layout_xml):
     if len(samples) == 1:
         interval = int(samples[0] * 1000)
     else:
-        interval = int((samples[1] - samples[0]) * 1000)
+        # Converting milliseconds can leave a whole number of microseconds
+        # just below the integer, e.g. 19.999999999999996 instead of 20.
+        dt = (samples[1] - samples[0]) * 1000
+        nearest = round(dt)
+        interval = nearest if math.isclose(dt, nearest) else int(dt)
 
     binary_header = {}
     binary_header.update(
