@@ -261,7 +261,8 @@ class Line(Mapping):
 
         In either case, if the `val` iterable is exhausted before the line(s),
         assignment stops with whatever is written so far. If `val` is longer
-        than an individual line, it's essentially truncated.
+        than an individual line, it's essentially truncated: extra traces are
+        ignored, and extra samples are removed from every trace.
 
         Parameters
         ----------
@@ -313,7 +314,7 @@ class Line(Mapping):
                                            len(self.offsets),
                                            index,
                                            offset,
-                                           castarray(val, dtype = self.dtype),
+                                           self._truncate(castarray(val, dtype = self.dtype)),
                                           )
 
         irange, orange = self.ranges(index, offset)
@@ -328,9 +329,21 @@ class Line(Mapping):
                                             len(self.offsets),
                                             line,
                                             off,
-                                            next(val),
+                                            self._truncate(next(val)),
                                            )
                 except StopIteration: return
+
+    def _truncate(self, val):
+        # the line is written from a contiguous buffer, so when val has more
+        # samples per trace than the file, the surplus must be removed from
+        # every trace. Otherwise it ends up in the next trace. Arrays with
+        # exactly the size of the line are fine regardless of their shape
+        traces, samples = self.shape
+        if (isinstance(val, np.ndarray) and val.ndim == 2
+                                        and val.shape[1] > samples
+                                        and val.size != traces * samples):
+            return np.ascontiguousarray(val[:, :samples])
+        return val
 
     # can't rely on most Mapping default implementations of
     # dict-like, because iter() does not yield keys for this class, it gives
