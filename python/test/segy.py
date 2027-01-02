@@ -1545,6 +1545,21 @@ def test_write_with_narrowing(small):
             assert np.array_equal(f.xline[last], threes)
 
 
+@pytest.mark.parametrize('dtype', [np.float64, np.int16, np.int32])
+@pytest.mark.parametrize('direction', ['iline', 'xline'])
+def test_write_line_slice_casts(small, direction, dtype):
+    with segyio.open(small, mode = 'r+') as f:
+        lines = getattr(f, direction)
+        shape = np.array([np.copy(x) for x in lines[:]]).shape
+        cube = np.arange(np.prod(shape), dtype = dtype).reshape(shape)
+
+        with pytest.warns(RuntimeWarning):
+            lines[:] = cube
+
+        written = np.array([np.copy(x) for x in lines[:]])
+        assert np.array_equal(written, cube)
+
+
 def test_write_with_array_likes(small):
     with segyio.open(small, mode = 'r+') as f:
 

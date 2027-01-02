@@ -328,7 +328,7 @@ class Line(Mapping):
                                             len(self.offsets),
                                             line,
                                             off,
-                                            next(val),
+                                            castarray(next(val), dtype = self.dtype),
                                            )
                 except StopIteration: return
 
